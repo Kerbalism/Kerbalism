@@ -1416,56 +1416,48 @@ namespace KERBALISM
 		// Note : config / code base unit for data rate / size is in megabyte (1000^2 bytes)
 		// For UI purposes we use the decimal units (B/kB/MB...), not the binary (1024^2 bytes) units
 
-		public const double bitsPerMB = 1000.0 * 1000.0 * 8.0;
-
-		public const double bPerMB = 1000.0 * 1000.0 * 8;
+		private const double bitsPerByte = 8.0;
 		public const double BPerMB = 1000.0 * 1000.0;
+		public const double bitsPerMB = BPerMB * bitsPerByte;
+		public const double bPerMB = bitsPerMB;
 		public const double kBPerMB = 1000.0;
 		public const double GBPerMB = 1.0 / 1000.0;
 		public const double TBPerMB = 1.0 / (1000.0 * 1000.0);
 
-		public const double MBPerBitTenth = 1.0 / (1000.0 * 1000.0 * 10.0 * 8.0);
+		public const double MBPerBitTenth = 1.0 / (10.0 * bitsPerMB);
 		public const double MBPerB = 1.0 / (1000.0 * 1000.0);
 		public const double MBPerkB = 1.0 / 1000.0;
 		public const double MBPerGB = 1000.0;
 		public const double MBPerTB = 1000.0 * 1000.0;
 
 		///<summary> Format data size, the size parameter is in MB (megabytes) </summary>
-		public static string HumanReadableDataSize(double size)
-		{
-			if (size < MBPerBitTenth)  // min size is 0.1 bit
-				return Local.Generic_NONE;//"none"
-			if (size < MBPerB)
-				return (size * bPerMB).ToString("0.0 b");
-			if (size < MBPerkB)
-				return (size * BPerMB).ToString("0.0 B");
-			if (size < 1.0)
-				return (size * kBPerMB).ToString("0.00 kB");
-			if (size < MBPerGB)
-				return size.ToString("0.00 MB");
-			if (size < MBPerTB)
-				return (size * GBPerMB).ToString("0.00 GB");
+		public static string HumanReadableDataSize(double size) => HumanReadableDataSize(size, PreferencesScience.DisplayDataInBits);
 
-			return (size * TBPerMB).ToString("0.00 TB");
-		}
+		internal static string HumanReadableDataSize(double size, bool inBits) => FormatData(size, inBits, "B", "b");
 
 		///<summary> Format data rate, the rate parameter is in MB/s </summary>
-		public static string HumanReadableDataRate(double rate)
-		{
-			if (rate < MBPerBitTenth)  // min rate is 0.1 bit/s
-				return Local.Generic_NONE;//"none"
-			if (rate < MBPerB)
-				return (rate * bPerMB).ToString("0.0 b/s");
-			if (rate < MBPerkB)
-				return (rate * BPerMB).ToString("0.0 B/s");
-			if (rate < 1.0)
-				return (rate * kBPerMB).ToString("0.00 kB/s");
-			if (rate < MBPerGB)
-				return rate.ToString("0.00 MB/s");
-			if (rate < MBPerTB)
-				return (rate * GBPerMB).ToString("0.00 GB/s");
+		public static string HumanReadableDataRate(double rate) => FormatData(rate, PreferencesScience.DisplayDataInBits, "B/s", "b/s");
 
-			return (rate * TBPerMB).ToString("0.00 TB/s");
+		/// <summary>Format an amount in megabytes with the selected unit and decimal prefix.</summary>
+		private static string FormatData(double megabytes, bool inBits, string byteUnit, string bitUnit)
+		{
+			if (megabytes < MBPerBitTenth) return Local.Generic_NONE;
+			if (megabytes < MBPerB)
+				return (megabytes * bitsPerMB).ToString("0.0 " + bitUnit);
+
+			double unitsPerByte = inBits ? bitsPerByte : 1.0;
+			double value = megabytes * unitsPerByte;
+			string unit = inBits ? bitUnit : byteUnit;
+			if (value < MBPerkB)
+				return (value * BPerMB).ToString("0.0 " + unit);
+			if (value < 1.0)
+				return (value * kBPerMB).ToString("0.00 k" + unit);
+			if (value < MBPerGB)
+				return value.ToString("0.00 M" + unit);
+			if (value < MBPerTB)
+				return (value * GBPerMB).ToString("0.00 G" + unit);
+
+			return (megabytes * (TBPerMB * unitsPerByte)).ToString("0.00 T" + unit);
 		}
 
 		public static string HumanReadableSampleSize(double size)

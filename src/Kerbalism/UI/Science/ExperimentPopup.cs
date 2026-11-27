@@ -131,8 +131,11 @@ namespace KERBALISM
 
 			// right panel : experiment info
 			expInfoHeader = new KsmGuiHeader(leftPanel, Local.SCIENCEARCHIVE_EXPERIMENTINFO);//"EXPERIMENT INFO"
-			expInfoBox = new KsmGuiTextBox(leftPanel, SpecsWithoutRequires(expInfo, moduleOrPrefab).Info());
+			expInfoBox = new KsmGuiTextBox(leftPanel, string.Empty);
 			expInfoBox.SetLayoutElement(false, true, 160);
+			RefreshExperimentInfo();
+			PreferencesScience.DataUnitsChanged += RefreshExperimentInfo;
+			window.OnClose += () => PreferencesScience.DataUnitsChanged -= RefreshExperimentInfo;
 			
 			// right panel
 			KsmGuiVerticalLayout rightPanel = new KsmGuiVerticalLayout(panels, 5);
@@ -165,6 +168,11 @@ namespace KERBALISM
 			}
 
 			window.RebuildLayout();
+		}
+
+		private void RefreshExperimentInfo()
+		{
+			expInfoBox.Text = SpecsWithoutRequires(expInfo, moduleOrPrefab).Info();
 		}
 
 		private void GetData()

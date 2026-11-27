@@ -55,8 +55,9 @@ namespace KERBALISM
 
 		public double ScienceCap => stockDef.scienceCap * HighLogic.CurrentGame.Parameters.Career.ScienceGainMultiplier;
 
-		/// <summary> Cache the information returned by GetInfo() in the first found module using that experiment</summary>
+		/// <summary>Archive description of the first module that provides this experiment.</summary>
 		public string ModuleInfo { get; private set; } = string.Empty;
+		private AvailablePart moduleInfoPart;
 
 		/// <summary> If true, subject completion will enable the stock resource map for the corresponding body</summary>
 		public bool UnlockResourceSurvey { get; private set; }
@@ -302,120 +303,138 @@ namespace KERBALISM
 					continue;
 				}
 
-				foreach (PartModule module in ap.partPrefab.Modules)
+				CompileModuleInfo(ap);
+				if (moduleInfoPart == null && !string.IsNullOrEmpty(ModuleInfo))
 				{
-					if (module is Experiment expModule)
-					{
-						// don't show configurable experiments
-						if (!expModule.isConfigurable && expModule.experiment_id == ExperimentId)
-						{
-							expModule.ExpInfo = this;
+					moduleInfoPart = ap;
+					PreferencesScience.DataUnitsChanged += RefreshModuleInfo;
+				}
+			}
+		}
 
-							// get module info for the ExperimentInfo, once
-							if (string.IsNullOrEmpty(ModuleInfo))
-							{
-								ModuleInfo = Lib.Color(Title, Lib.Kolor.Cyan, true);
-								ModuleInfo += "\n";
-								ModuleInfo += expModule.GetInfo();
-							}
-						}
-					}
-					else if (module is KerbalismScansat scansatModule)
-					{
-						if (scansatModule.experimentType == ExperimentId && string.IsNullOrEmpty(ModuleInfo))
-						{
-							ModuleInfo = scansatModule.GetInfo();
-						}
-					}
+		/// <summary>Reformat the description using the same part that supplied it at startup.</summary>
+		private void RefreshModuleInfo()
+		{
+			ModuleInfo = string.Empty;
+			CompileModuleInfo(moduleInfoPart);
+		}
 
-					if (!string.IsNullOrEmpty(ModuleInfo))
-						continue;
-
-					if (module is ModuleScienceExperiment stockExpModule)
+		/// <summary>Bind matching experiment modules and build the archive description from this prefab.</summary>
+		private void CompileModuleInfo(AvailablePart ap)
+		{
+			foreach (PartModule module in ap.partPrefab.Modules)
+			{
+				if (module is Experiment expModule)
+				{
+					// A bound prefab still supplies archive details after Configure hides its part tooltip.
+					if (expModule.experiment_id == ExperimentId && (!expModule.isConfigurable || expModule.ExpInfo == this))
 					{
-						if (stockExpModule.experimentID == ExperimentId)
+						expModule.ExpInfo = this;
+
+						// get module info for the ExperimentInfo, once
+						if (string.IsNullOrEmpty(ModuleInfo))
 						{
 							ModuleInfo = Lib.Color(Title, Lib.Kolor.Cyan, true);
-							ModuleInfo += "\n"+Local.Experimentinfo_Datasize +": ";//Data size
-							ModuleInfo += Lib.HumanReadableDataSize(DataSize);
-							if (stockExpModule.xmitDataScalar < Science.maxXmitDataScalarForSample)
-							{
-								ModuleInfo += "\n"+Local.Experimentinfo_generatesample;//Will generate a sample.
-								ModuleInfo += "\n" + Local.Experimentinfo_Samplesize + " ";//Sample size:
-								ModuleInfo += Lib.HumanReadableSampleSize(DataSize);
-							}
-							ModuleInfo += "\n\n";
-							ModuleInfo += Lib.Color(Local.Experimentinfo_Situations, Lib.Kolor.Cyan, true);//"Situations:\n"
-
-							foreach (string s in AvailableSituations())
-								ModuleInfo += Lib.BuildString("• <b>", s, "</b>\n");
-
 							ModuleInfo += "\n";
-							ModuleInfo += stockExpModule.GetInfo();
-						}
-					}
-					else if (module is ModuleGroundExperiment groundExpModule)
-					{
-						if (groundExpModule.experimentId == ExperimentId)
-						{
-							ModuleInfo = Lib.Color(Title, Lib.Kolor.Cyan, true);
-							ModuleInfo += "\n" + Local.Experimentinfo_Datasize + ": ";//Data size
-							ModuleInfo += Lib.HumanReadableDataSize(DataSize);
-							ModuleInfo += "\n\n";
-							ModuleInfo += groundExpModule.GetInfo();
+							ModuleInfo += expModule.isConfigurable ? expModule.Specs().Info() : expModule.GetInfo();
 						}
 					}
 				}
-
-				// special cases
-				if (ExperimentId == "asteroidSample" || ExperimentId.StartsWith("cometSample_", StringComparison.Ordinal))
+				else if (module is KerbalismScansat scansatModule)
 				{
-					ModuleInfo = Local.Experimentinfo_Asteroid;//"Asteroid samples can be taken by kerbals on EVA"
-					ModuleInfo += "\n"+Local.Experimentinfo_Samplesize +" ";//Sample size:
-					ModuleInfo += Lib.HumanReadableSampleSize(DataSize);
-					ModuleInfo += "\n"+Local.Experimentinfo_Samplemass +" ";//Sample mass:
-					ModuleInfo += Lib.HumanReadableMass(DataSize * Settings.AsteroidSampleMassPerMB);
-				}
-				else if (IsROC)
-				{
-					// This is a failsafe in case :
-					// - a mod add a ROC definition but breaking grounds isn't installed
-					// - an intermittent bug causing ROCManager.Instance to be null (seems caused by Kopernicus, see https://github.com/Kopernicus/Kopernicus/issues/499) 
-					if (ROCManager.Instance == null)
+					if (scansatModule.experimentType == ExperimentId && string.IsNullOrEmpty(ModuleInfo))
 					{
-						Lib.Log($"Can't parse ModuleInfo for {ExperimentId} on part={ap.name} : ROCManager is null", Lib.LogLevel.Warning);
-						continue;
+						ModuleInfo = scansatModule.GetInfo();
 					}
+				}
 
-					string rocType = ExperimentId.Substring(ExperimentId.IndexOf('_') + 1);
-					ROCDefinition rocDef = ROCManager.Instance.rocDefinitions.Find(p => p.type == rocType);
-					if (rocDef != null)
+				if (!string.IsNullOrEmpty(ModuleInfo))
+					continue;
+
+				if (module is ModuleScienceExperiment stockExpModule)
+				{
+					if (stockExpModule.experimentID == ExperimentId)
 					{
-						ModuleInfo = Lib.Color(rocDef.displayName, Lib.Kolor.Cyan, true);
-						ModuleInfo += "\n- " + Local.Experimentinfo_scannerarm;//Analyse with a scanner arm
-						ModuleInfo += "\n  "+Local.Experimentinfo_Datasize +": ";//Data size
+						ModuleInfo = Lib.Color(Title, Lib.Kolor.Cyan, true);
+						ModuleInfo += "\n"+Local.Experimentinfo_Datasize +": ";//Data size
 						ModuleInfo += Lib.HumanReadableDataSize(DataSize);
-
-						if (rocDef.smallRoc)
+						if (stockExpModule.xmitDataScalar < Science.maxXmitDataScalarForSample)
 						{
-							ModuleInfo += "\n- " + Local.Experimentinfo_smallRoc;//Collectable on EVA as a sample"
-							ModuleInfo += "\n"+Local.Experimentinfo_Samplesize +" ";//Sample size:
+							ModuleInfo += "\n"+Local.Experimentinfo_generatesample;//Will generate a sample.
+							ModuleInfo += "\n" + Local.Experimentinfo_Samplesize + " ";//Sample size:
 							ModuleInfo += Lib.HumanReadableSampleSize(DataSize);
 						}
-						else
-						{
-							ModuleInfo += "\n- "+Local.Experimentinfo_smallRoc2;//Can't be collected on EVA
-						}
+						ModuleInfo += "\n\n";
+						ModuleInfo += Lib.Color(Local.Experimentinfo_Situations, Lib.Kolor.Cyan, true);//"Situations:\n"
 
-						foreach (RocCBDefinition body in rocDef.myCelestialBodies)
+						foreach (string s in AvailableSituations())
+							ModuleInfo += Lib.BuildString("• <b>", s, "</b>\n");
+
+						ModuleInfo += "\n";
+						ModuleInfo += stockExpModule.GetInfo();
+					}
+				}
+				else if (module is ModuleGroundExperiment groundExpModule)
+				{
+					if (groundExpModule.experimentId == ExperimentId)
+					{
+						ModuleInfo = Lib.Color(Title, Lib.Kolor.Cyan, true);
+						ModuleInfo += "\n" + Local.Experimentinfo_Datasize + ": ";//Data size
+						ModuleInfo += Lib.HumanReadableDataSize(DataSize);
+						ModuleInfo += "\n\n";
+						ModuleInfo += groundExpModule.GetInfo();
+					}
+				}
+			}
+
+			// special cases
+			if (ExperimentId == "asteroidSample" || ExperimentId.StartsWith("cometSample_", StringComparison.Ordinal))
+			{
+				ModuleInfo = Local.Experimentinfo_Asteroid;//"Asteroid samples can be taken by kerbals on EVA"
+				ModuleInfo += "\n"+Local.Experimentinfo_Samplesize +" ";//Sample size:
+				ModuleInfo += Lib.HumanReadableSampleSize(DataSize);
+				ModuleInfo += "\n"+Local.Experimentinfo_Samplemass +" ";//Sample mass:
+				ModuleInfo += Lib.HumanReadableMass(DataSize * Settings.AsteroidSampleMassPerMB);
+			}
+			else if (IsROC)
+			{
+				// This is a failsafe in case :
+				// - a mod add a ROC definition but breaking grounds isn't installed
+				// - an intermittent bug causing ROCManager.Instance to be null (seems caused by Kopernicus, see https://github.com/Kopernicus/Kopernicus/issues/499)
+				if (ROCManager.Instance == null)
+				{
+					Lib.Log($"Can't parse ModuleInfo for {ExperimentId} on part={ap.name} : ROCManager is null", Lib.LogLevel.Warning);
+					return;
+				}
+
+				string rocType = ExperimentId.Substring(ExperimentId.IndexOf('_') + 1);
+				ROCDefinition rocDef = ROCManager.Instance.rocDefinitions.Find(p => p.type == rocType);
+				if (rocDef != null)
+				{
+					ModuleInfo = Lib.Color(rocDef.displayName, Lib.Kolor.Cyan, true);
+					ModuleInfo += "\n- " + Local.Experimentinfo_scannerarm;//Analyse with a scanner arm
+					ModuleInfo += "\n  "+Local.Experimentinfo_Datasize +": ";//Data size
+					ModuleInfo += Lib.HumanReadableDataSize(DataSize);
+
+					if (rocDef.smallRoc)
+					{
+						ModuleInfo += "\n- " + Local.Experimentinfo_smallRoc;//Collectable on EVA as a sample"
+						ModuleInfo += "\n"+Local.Experimentinfo_Samplesize +" ";//Sample size:
+						ModuleInfo += Lib.HumanReadableSampleSize(DataSize);
+					}
+					else
+					{
+						ModuleInfo += "\n- "+Local.Experimentinfo_smallRoc2;//Can't be collected on EVA
+					}
+
+					foreach (RocCBDefinition body in rocDef.myCelestialBodies)
+					{
+						CelestialBody Body = FlightGlobals.GetBodyByName(body.name);
+						ModuleInfo += Lib.Color("\n\n" + Local.Experimentinfo_smallRoc3.Format(Lib.BodyDisplayName(Body)), Lib.Kolor.Cyan, true);//"Found on <<1>>'s :"
+						foreach (string biome in body.biomes)
 						{
-							CelestialBody Body = FlightGlobals.GetBodyByName(body.name);
-							ModuleInfo += Lib.Color("\n\n" + Local.Experimentinfo_smallRoc3.Format(Lib.BodyDisplayName(Body)), Lib.Kolor.Cyan, true);//"Found on <<1>>'s :"
-							foreach (string biome in body.biomes)
-							{
-								ModuleInfo += "\n- ";
-								ModuleInfo += ScienceUtil.GetBiomedisplayName(Body, biome); // biome;
-							}
+							ModuleInfo += "\n- ";
+							ModuleInfo += ScienceUtil.GetBiomedisplayName(Body, biome); // biome;
 						}
 					}
 				}

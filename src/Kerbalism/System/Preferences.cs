@@ -102,6 +102,9 @@ namespace KERBALISM
 		[GameParameters.CustomParameterUI("#KERBALISM_AnalyzeSamplesImmediately", toolTip = "#KERBALISM_AnalyzeSamplesImmediately_desc")]//Analyze Samples Immediately--Automatically flag samples for analysis in a lab
 		public bool analyzeSamples = true;
 
+		[GameParameters.CustomParameterUI("#KERBALISM_DisplayDataInBits", toolTip = "#KERBALISM_DisplayDataInBits_desc")]
+		public bool displayDataInBits = false;
+
 		[GameParameters.CustomFloatParameterUI("#KERBALISM_AntennaSpeed", asPercentage = true, minValue = 0.01f, maxValue = 2f, displayFormat = "F2", toolTip = "#KERBALISM_AntennaSpeed_desc")]//Antenna Speed--Antenna Bandwidth factor
 		public float transmitFactor = 1.0f;
 
@@ -146,6 +149,19 @@ namespace KERBALISM
 		public override string Title { get { return Local.Preferences_Science; } }//"Science"
 
 		private static PreferencesScience instance;
+
+		internal static bool DisplayDataInBits { get; private set; }
+		internal static event Action DataUnitsChanged;
+
+		/// <summary>Apply the current save's units and refresh any preformatted descriptions.</summary>
+		internal static void ApplyDataUnits(GameParameters parameters)
+		{
+			instance = parameters.CustomParams<PreferencesScience>();
+			if (DisplayDataInBits == instance.displayDataInBits) return;
+
+			DisplayDataInBits = instance.displayDataInBits;
+			DataUnitsChanged?.Invoke();
+		}
 
 		public static PreferencesScience Instance
 		{

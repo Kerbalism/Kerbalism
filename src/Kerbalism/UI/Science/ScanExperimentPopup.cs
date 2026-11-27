@@ -103,8 +103,11 @@ namespace KERBALISM
 			leftPanel.Enabled = false;
 
 			expInfoHeader = new KsmGuiHeader(leftPanel, Local.SCIENCEARCHIVE_EXPERIMENTINFO);
-			expInfoBox = new KsmGuiTextBox(leftPanel, BuildExpInfoText());
+			expInfoBox = new KsmGuiTextBox(leftPanel, string.Empty);
 			expInfoBox.SetLayoutElement(false, true, 160);
+			RefreshExperimentInfo();
+			PreferencesScience.DataUnitsChanged += RefreshExperimentInfo;
+			window.OnClose += () => PreferencesScience.DataUnitsChanged -= RefreshExperimentInfo;
 
 			KsmGuiVerticalLayout rightPanel = new KsmGuiVerticalLayout(panels, 5);
 			rightPanel.SetLayoutElement(false, true, -1, -1, 230);
@@ -123,13 +126,14 @@ namespace KERBALISM
 			window.RebuildLayout();
 		}
 
-		private string BuildExpInfoText()
+		private void RefreshExperimentInfo()
 		{
 			var specs = new Specifics();
 			if (expInfo == null)
 			{
 				specs.Add(Local.ExperimentInfo_Unknown);
-				return specs.Info();
+				expInfoBox.Text = specs.Info();
+				return;
 			}
 
 			specs.Add(Local.Module_Experiment_Specifics_info1, Lib.HumanReadableDataSize(expInfo.DataSize));
@@ -144,7 +148,7 @@ namespace KERBALISM
 					specs.Add(Lib.BuildString("• <b>", s, "</b>"));
 			}
 
-			return specs.Info();
+			expInfoBox.Text = specs.Info();
 		}
 
 		private void GetData()

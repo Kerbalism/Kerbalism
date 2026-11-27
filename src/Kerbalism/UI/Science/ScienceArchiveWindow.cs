@@ -120,6 +120,7 @@ namespace KERBALISM
 			expInfoScrollView.SetLayoutElement(false, true, 200);
 			expInfoText = new KsmGuiText(expInfoScrollView, currentExperiment.expInfo.ModuleInfo);
 			expInfoText.SetLayoutElement(true, true);
+			PreferencesScience.DataUnitsChanged += () => expInfoText.Text = currentExperiment.expInfo.ModuleInfo;
 
 			foreach (ExperimentInfo experimentInfo in ScienceDB.ExperimentInfos)
 				if (experimentInfo.IsROC)

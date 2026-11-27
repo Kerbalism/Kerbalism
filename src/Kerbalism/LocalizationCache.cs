@@ -1217,6 +1217,8 @@ namespace KERBALISM
 		public static string TransmitScienceImmediately_desc = GetLoc("TransmitScienceImmediately_desc"); // "Automatically flag science files for transmission"
 		public static string AnalyzeSamplesImmediately = GetLoc("AnalyzeSamplesImmediately"); // "Analyze Samples Immediately"
 		public static string AnalyzeSamplesImmediately_desc = GetLoc("AnalyzeSamplesImmediately_desc"); // "Automatically flag samples for analysis in a lab"
+		public static string DisplayDataInBits = GetLoc("DisplayDataInBits"); // "Display Data in Bits"
+		public static string DisplayDataInBits_desc = GetLoc("DisplayDataInBits_desc"); // "Show file sizes, storage capacity and data rates in bits (b). One byte (B) equals 8 bits."
 		public static string AntennaSpeed = GetLoc("AntennaSpeed"); // "Antenna Speed"
 		public static string AntennaSpeed_desc = GetLoc("AntennaSpeed_desc"); // "Antenna Bandwidth factor"
 		public static string Alwaysallowsampletransfers = GetLoc("Alwaysallowsampletransfers"); // "Allow sample transfers in uncrewed vessels"

@@ -37,9 +37,11 @@ Data transmission happens automatically, going through the queued data list top 
 
 ## Communication Data Rates
 
+Kerbalism displays data in bytes by default. To match RealAntennas, enable **Display Data in Bits** under **Difficulty Options → Kerbalism (1) → Science**. A link that shows 1 MB/s in bytes shows 8 Mb/s in bits.
+
 Communication data rates are somewhere in the ballpark of reality, and that's a lot less than what you're used to. We know the data rates that NASA gets on Mars, Jupiter, and Pluto - and you will have similar data rates on Duna, Jool, and Eeloo. And they are... well, let's just say you better bring some buffer storage.
 
-With the best antennas in the game and DSN at level 3, you'll see data rates from 500 Kb/s to 4 Mb/s on Duna (depending on how close it is to Kerbin). On Jool you'll get 38 Kb/s, while Eeloo will really test your patience at 2000 b/s. That's _bits_ per second, not bytes. In an early career game, you won't even be able to transmit data from Mun very quickly, and your SCANsat scans will take longer than what you're used to. _Much_ longer.
+With the best antennas in the game and DSN at level 3, you'll see data rates from 500 kb/s to 4 Mb/s on Duna (depending on how close it is to Kerbin). On Jool you'll get 38 kb/s, while Eeloo will really test your patience at 2000 b/s. That's _bits_ per second, not bytes. In an early career game, you won't even be able to transmit data from Mun very quickly, and your SCANsat scans will take longer than what you're used to. _Much_ longer.
 
 The good news is that data transmission is constant, permanent and works for all vessels, currently loaded or not. You can put a probe into Duna orbit and leave it there for years while you work other missions, it will constantly record and transfer science back to Kerbin.
 
