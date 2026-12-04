@@ -88,3 +88,16 @@ See [Habitat → Comforts](../play-guide/habitat.md) for how qualifying seats ar
 ## Difficulty preferences
 
 Many comfort, storm, shielding, reliability (including **require repair kits**), and science options are also exposed as **in-game difficulty / Kerbalism preferences**, not only Settings.cfg. Changing Settings.cfg affects new games / presets; check the Kerbalism difficulty pane for save-specific toggles.
+
+Kerbalism defaults to bytes for science data sizes and transmission rates. With RealAntennas installed, the core ModuleManager patch defaults to bits unless the configuration pack already specifies `DefaultDisplayDataInBits`.
+
+Modpacks can set the default for all difficulty presets with this patch. Use `true` for bits or `false` for bytes.
+
+```cfg
+@Kerbalism
+{
+  %DefaultDisplayDataInBits = true
+}
+```
+
+Players can override this default under **Difficulty Options → Kerbalism (1) → Science → Display Data in Bits**. KSP stores the choice in the save. Older saves without a unit preference inherit the configured default.

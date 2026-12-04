@@ -106,6 +106,10 @@ namespace KERBALISM
 
 		public static void ModuleManagerPostLoad()
 		{
+			// Read the difficulty default after modpacks have patched the active configuration.
+			ConfigNode[] configs = Lib.ParseConfigs("Kerbalism");
+			Settings.DefaultDisplayDataInBits = configs.Length > 0 && Lib.ConfigValue(configs[0], "DefaultDisplayDataInBits", false);
+
 			Profile.Parse();
 			Lib.LoadResourceUnitInfo();
 			IntegrationBootstrap.ApplyDeferredHarmonyPatches(harmonyInstance);

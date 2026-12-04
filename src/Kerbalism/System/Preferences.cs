@@ -103,7 +103,7 @@ namespace KERBALISM
 		public bool analyzeSamples = true;
 
 		[GameParameters.CustomParameterUI("#KERBALISM_DisplayDataInBits", toolTip = "#KERBALISM_DisplayDataInBits_desc")]
-		public bool displayDataInBits = false;
+		public bool displayDataInBits = Settings.DefaultDisplayDataInBits;
 
 		[GameParameters.CustomFloatParameterUI("#KERBALISM_AntennaSpeed", asPercentage = true, minValue = 0.01f, maxValue = 2f, displayFormat = "F2", toolTip = "#KERBALISM_AntennaSpeed_desc")]//Antenna Speed--Antenna Bandwidth factor
 		public float transmitFactor = 1.0f;

@@ -208,6 +208,7 @@ namespace KERBALISM
 
 		// presets for save game preferences
 
+		internal static bool DefaultDisplayDataInBits;
 		public static int LifeSupportAtmoLoss;
 		public static int LifeSupportSurvivalTemperature;
 		public static int LifeSupportSurvivalRange;

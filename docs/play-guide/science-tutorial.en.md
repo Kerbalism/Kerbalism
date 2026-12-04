@@ -37,7 +37,7 @@ Data transmission happens automatically, going through the queued data list top 
 
 ## Communication Data Rates
 
-Kerbalism displays data in bytes by default. To match RealAntennas, enable **Display Data in Bits** under **Difficulty Options → Kerbalism (1) → Science**. A link that shows 1 MB/s in bytes shows 8 Mb/s in bits.
+Kerbalism displays data in bits by default when RealAntennas is installed and in bytes otherwise. Modpacks can change this default. You can switch units for your save under **Difficulty Options → Kerbalism (1) → Science → Display Data in Bits**. The same link shows 1 MB/s in bytes or 8 Mb/s in bits.
 
 Communication data rates are somewhere in the ballpark of reality, and that's a lot less than what you're used to. We know the data rates that NASA gets on Mars, Jupiter, and Pluto - and you will have similar data rates on Duna, Jool, and Eeloo. And they are... well, let's just say you better bring some buffer storage.
 
