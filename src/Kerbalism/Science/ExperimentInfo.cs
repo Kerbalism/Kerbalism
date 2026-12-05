@@ -517,6 +517,13 @@ namespace KERBALISM
 				return isAllowed;
 			}
 
+			/// <summary>titles of the "BodyAllowed" conditions</summary>
+			public IEnumerable<string> AllowedTitles()
+			{
+				foreach (BodyCondition condition in bodiesAllowed)
+					yield return condition.Title;
+			}
+
 			public void AddTo(Specifics specs)
 			{
 				if (bodiesAllowed.Count > 0)
