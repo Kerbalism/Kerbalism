@@ -55,7 +55,6 @@ namespace KERBALISM
 		Dictionary<int, int> changes;                             // store 'deferred' changes to avoid problems with unity gui
 		HashSet<int> expanded_slots;                              // per-slot dropdown expansion state
 		bool filters_open;                                        // dropdown filter: section expanded
-		string option_search = string.Empty;                      // dropdown filter: search text
 		HashSet<string>[] option_filters = NewOptionFilters();    // dropdown filter: active tags, per group
 		Dictionary<ConfigureSetup, List<string>[]> setup_tags = new Dictionary<ConfigureSetup, List<string>[]>(); // dropdown filter: tags of each setup, per group
 		Dictionary<string, int>[] tag_order = NewTagOrder();      // dropdown filter: display order of the tags, per group
@@ -678,9 +677,8 @@ namespace KERBALISM
 					Render_panel(p, lockedSetup, selected_i, -1);
 			}
 
-			// shown whenever a dropdown can be opened, so the slots don't move when one is expanded
-			bool canReconfigure = unlocked.Count > selected.Count || selected.Exists(name => unlocked.FindIndex(k => k.name == name) < 0);
-			if (canReconfigure)
+			// only while choosing a setup
+			if (expandedSlot >= 0)
 				Render_filters(p);
 
 			// set metadata
@@ -799,13 +797,12 @@ namespace KERBALISM
 
 		void ClearFilters()
 		{
-			option_search = string.Empty;
 			foreach (HashSet<string> filter in option_filters) filter.Clear();
 		}
 
 		int ActiveFilterCount()
 		{
-			int count = option_search.Length > 0 ? 1 : 0;
+			int count = 0;
 			foreach (HashSet<string> filter in option_filters)
 				count += filter.Count;
 			return count;
@@ -890,12 +887,9 @@ namespace KERBALISM
 			return tags;
 		}
 
-		/// <summary>true if the setup passes the search and the active tags of every group except skipGroup</summary>
+		/// <summary>true if the setup has one of the active tags of every group except skipGroup</summary>
 		bool MatchesFilters(ConfigureSetup setup, int skipGroup)
 		{
-			if (option_search.Length > 0 && Localizer.Format(setup.title).IndexOf(option_search, StringComparison.OrdinalIgnoreCase) < 0)
-				return false;
-
 			List<string>[] tags = null;
 			for (int g = 0; g < FILTER_COUNT; g++)
 			{
@@ -923,9 +917,7 @@ namespace KERBALISM
 		/// </summary>
 		void Render_filters(Panel p)
 		{
-			p.SetFilterBar(Local.Configure_filter_title, filters_open, () => filters_open = !filters_open,//"search & filter"
-				"Kerbalism_configure_filter", Local.SCIENCEARCHIVE_search, option_search,
-				text => { option_search = text; UI.window.ResetScroll(); },
+			p.SetFilterBar(Local.Configure_filter_title, filters_open, () => filters_open = !filters_open,//"filters"
 				ActiveFilterCount(), Local.Configure_filter_clear,//"clear filters"
 				() => { ClearFilters(); UI.window.ResetScroll(); });
 

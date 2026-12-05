@@ -189,32 +189,6 @@ namespace KERBALISM
 				stretchHeight = true
 			};
 
-			// filter bar container (search field), black like section titles
-			filter_bar = new GUIStyle
-			{
-				stretchWidth = true,
-				fixedHeight = ScaleFloat(16.0f),
-				normal = { background = blackBackground },
-				margin =
-				{
-					bottom = ScaleInteger(4),
-					top = ScaleInteger(4)
-				}
-			};
-
-			// filter bar search text field, same look as the monitor vessel filter
-			filter_field = new GUIStyle(HighLogic.Skin.label)
-			{
-				wordWrap = false,
-				stretchWidth = true,
-				fixedHeight = ScaleFloat(16.0f),
-				fontSize = ScaleInteger(12),
-				alignment = TextAnchor.MiddleLeft,
-				padding = new RectOffset(ScaleInteger(4), ScaleInteger(4), 0, 0),
-				margin = new RectOffset(0, 0, 0, 0),
-				normal = { textColor = new Color(0.66f, 0.66f, 0.66f, 1.0f) }
-			};
-
 			// one row of filter tags
 			filter_row = new GUIStyle
 			{
@@ -295,7 +269,6 @@ namespace KERBALISM
 			vertical_scrollbar.normal.background = blackBackground;
 			tooltip.normal.background = blackBackground;
 			message.normal.background = blackBackground;
-			filter_bar.normal.background = blackBackground;
 			filter_tag_on.normal.background = blackBackground;
 		}
 
@@ -351,8 +324,6 @@ namespace KERBALISM
 		public static GUIStyle smallStationHead;
 		public static GUIStyle smallStationText;
 		public static GUIStyle message;
-		public static GUIStyle filter_bar;                // filter bar search field container
-		public static GUIStyle filter_field;              // filter bar search text field
 		public static GUIStyle filter_row;                // filter bar row of tags
 		public static GUIStyle filter_group;              // filter bar group title
 		public static GUIStyle filter_tag;                // filter bar tag

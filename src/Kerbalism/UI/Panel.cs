@@ -43,20 +43,16 @@ namespace KERBALISM
 
 		/// <summary>
 		/// Show a collapsible filter section above the scroll view: a section-like header that toggles it, then
-		/// a search field and the groups and tags added with AddFilterGroup() / AddFilterTag().
-		/// onSearch is called with the new text ("" when empty). activeCount is shown in the header, 0 hides the clear button.
+		/// the groups and tags added with AddFilterGroup() / AddFilterTag().
+		/// activeCount is shown in the header, 0 hides the clear button.
 		/// </summary>
-		public void SetFilterBar(string title, bool expanded, Action onToggle, string searchId, string placeholder, string searchText, Action<string> onSearch, int activeCount, string clearTooltip, Action onClear)
+		public void SetFilterBar(string title, bool expanded, Action onToggle, int activeCount, string clearTooltip, Action onClear)
 		{
 			filter = new FilterBar
 			{
 				title = title,
 				expanded = expanded,
 				onToggle = onToggle,
-				searchId = searchId,
-				placeholder = placeholder,
-				searchText = searchText,
-				onSearch = onSearch,
 				activeCount = activeCount,
 				clearTooltip = clearTooltip,
 				onClear = onClear
@@ -352,18 +348,6 @@ namespace KERBALISM
 			if (!filter.expanded)
 				return;
 
-			// search field
-			GUILayout.BeginHorizontal(Styles.filter_bar);
-			string shown = filter.searchText.Length == 0 ? filter.placeholder : filter.searchText;
-			string typed = Lib.TextFieldPlaceholder(filter.searchId, shown, filter.placeholder, Styles.filter_field);
-			string value = typed == filter.placeholder ? string.Empty : typed;
-			if (value != filter.searchText)
-			{
-				filter.searchText = value;
-				filter.onSearch(value);
-			}
-			GUILayout.EndHorizontal();
-
 			// tag rows: group title on the left, tags wrapping in the remaining width
 			float labelWidth = FilterLabelWidth();
 			float available = FilterTagsWidth();
@@ -473,7 +457,7 @@ namespace KERBALISM
 				h += Styles.section_container.fixedHeight + Styles.section_container.margin.vertical;
 				if (filter.expanded)
 				{
-					h += Styles.filter_bar.fixedHeight + Styles.filter_bar.margin.vertical + Styles.ScaleFloat(6.0f);
+					h += Styles.ScaleFloat(6.0f);
 					foreach (FilterGroup g in filter.groups)
 						if (g.tags.Count > 0) h += FilterRowCount(g) * Styles.filter_row.fixedHeight;
 				}
@@ -622,10 +606,6 @@ namespace KERBALISM
 			public string title;
 			public bool expanded;
 			public Action onToggle;
-			public string searchId;
-			public string placeholder;
-			public string searchText;
-			public Action<string> onSearch;
 			public int activeCount;
 			public string clearTooltip;
 			public Action onClear;
