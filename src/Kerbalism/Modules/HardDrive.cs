@@ -448,6 +448,7 @@ namespace KERBALISM
 
 		// module mass support
 		public float GetModuleMass(float defaultMass, ModifierStagingSituation sit) {
+			// this is the collected sample mass. the remaining sample mass is in the experiment still, so mass is conserved
 			double result = totalSampleMass;
 
 			if (effectiveSampleCapacity > sampleCapacity && sampleCapacity > 0)
