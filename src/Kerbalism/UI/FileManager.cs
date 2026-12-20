@@ -34,7 +34,7 @@ namespace KERBALISM
 			p.paneltype = Panel.PanelType.data;
 
  			// time-out simulation
-			if (!Lib.IsControlUnit(v) && p.Timeout(vd)) return;
+			if (!PreferencesScience.Instance.viewFiles && !Lib.IsControlUnit(v) && p.Timeout(vd)) return;
 
 			List<ObjectPair<uint, Drive>> drives = new List<ObjectPair<uint, Drive>>();
 

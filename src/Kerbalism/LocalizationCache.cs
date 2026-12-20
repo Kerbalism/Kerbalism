@@ -1221,6 +1221,8 @@ namespace KERBALISM
 		public static string AntennaSpeed_desc = GetLoc("AntennaSpeed_desc"); // "Antenna Bandwidth factor"
 		public static string Alwaysallowsampletransfers = GetLoc("Alwaysallowsampletransfers"); // "Allow sample transfers in uncrewed vessels"
 		public static string Alwaysallowsampletransfers_desc = GetLoc("Alwaysallowsampletransfers_desc"); // "When off, sample transfer is only available in crewed vessels"
+		public static string Alwaysallowfileviewing = GetLoc("Alwaysallowfileviewing"); // "Allow file viewing in disconnected uncrewed vessels"
+		public static string Alwaysallowfileviewing_desc = GetLoc("Alwaysallowfileviewing_desc"); // "When off, file viewing is only available in connected probes or crewed vessels"
 
 		//
 		public static string Preferences_Notifications = GetLoc("Preferences_Notifications"); // "Notifications"

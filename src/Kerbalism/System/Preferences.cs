@@ -108,6 +108,9 @@ namespace KERBALISM
 		[GameParameters.CustomFloatParameterUI("#KERBALISM_Alwaysallowsampletransfers", toolTip = "#KERBALISM_Alwaysallowsampletransfers_desc")]//Allow sample transfers in uncrewed vessels---When off, sample transfer is only available in crewed vessels
 		public bool sampleTransfer = true;
 
+		[GameParameters.CustomFloatParameterUI("#KERBALISM_Alwaysallowfileviewing", toolTip = "#KERBALISM_Alwaysallowfileviewing_desc")]//Allow file viewing in disconnected uncrewed vessels---When off, file viewing is only available in connected probes or crewed vessels
+		public bool viewFiles = true;
+
 		public override GameParameters.GameMode GameMode { get { return GameParameters.GameMode.ANY; } }
 
 		public override bool HasPresets { get { return true; } }
