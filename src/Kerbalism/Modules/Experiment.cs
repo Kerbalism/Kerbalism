@@ -135,13 +135,19 @@ namespace KERBALISM
 
 		public void ModuleIsConfigured() => isConfigurable = true;
 
+		/// <summary>Cache the settings used by RunningUpdate on both prefabs and live modules.</summary>
+		private void ParseRecordingConfig()
+		{
+			ResourceDefs = ParseResources(resources);
+			Requirements = new ExperimentRequirements(requires);
+			operator_cs = string.IsNullOrEmpty(crew_operate) ? null : new CrewSpecs(crew_operate);
+		}
+
 		public override void OnLoad(ConfigNode node)
 		{
+			// Background simulation uses the part prefab, which never receives OnStart.
 			if (HighLogic.LoadedScene == GameScenes.LOADING)
-			{
-				ResourceDefs = ParseResources(resources);
-				Requirements = new ExperimentRequirements(requires);
-			}
+				ParseRecordingConfig();
 
 			if (use_animation_group)
 				AnimationGroup = part.Modules.OfType<ModuleAnimationGroup>().FirstOrDefault();
@@ -179,16 +185,12 @@ namespace KERBALISM
 			if (AnimationGroup != null && !AnimationGroup.isDeployed && Running)
 				AnimationGroup.DeployModule();
 
-			// parse crew specs
-			if (!string.IsNullOrEmpty(crew_operate))
-				operator_cs = new CrewSpecs(crew_operate);
+			ParseRecordingConfig();
+
 			if (!string.IsNullOrEmpty(crew_reset))
 				reset_cs = new CrewSpecs(crew_reset);
 			if (!string.IsNullOrEmpty(crew_prepare))
 				prepare_cs = new CrewSpecs(crew_prepare);
-
-			ResourceDefs = ParseResources(resources);
-			Requirements = new ExperimentRequirements(requires);
 
 			Events["ToggleEvent"].guiActiveUncommand = true;
 			Events["ToggleEvent"].externalToEVAOnly = true;
