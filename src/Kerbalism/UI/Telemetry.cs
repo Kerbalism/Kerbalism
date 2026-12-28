@@ -51,19 +51,14 @@ namespace KERBALISM
 		}
 
 
-		static void Render_environment(Panel p, Vessel v, VesselData vd)
+		internal static HashSet<string> GetSensorReadings(Vessel v)
 		{
-			// don't show env panel in eva kerbals
-			if (v.isEVA) return;
-
-			// get all sensor readings
 			HashSet<string> readings = new HashSet<string>();
 			if (v.loaded)
 			{
 				foreach (var s in PartModuleCache.GetModules<Sensor>(v))
 				{
-					if (s.isEnabled)
-					readings.Add(s.type);
+					if (s.isEnabled) readings.Add(s.type);
 				}
 			}
 			else
@@ -74,7 +69,13 @@ namespace KERBALISM
 				}
 			}
 			readings.Remove(string.Empty);
+			return readings;
+		}
 
+		static void Render_environment(Panel p, Vessel v, VesselData vd)
+		{
+			if (v.isEVA) return;
+			HashSet<string> readings = GetSensorReadings(v);
 			p.AddSection(Local.TELEMETRY_ENVIRONMENT);//"ENVIRONMENT"
 
 			if (vd.SolarPanelsAverageExposure >= 0.0)

@@ -24,6 +24,8 @@ namespace KERBALISM
 
 		public static void Update(bool show_window)
 		{
+			// Release last frame's wheel lock before uGUI and IMGUI apply their hover locks.
+			GameSettings.AXIS_MOUSEWHEEL.primary.scale = 1.0f;
 			// if gui should be shown
 			if (show_window)
 			{
@@ -44,11 +46,6 @@ namespace KERBALISM
 				DB.ui.win_top = window.Top();
 			}
 
-			// re-enable camera mouse scrolling, as some of the on_gui functions can
-			// disable it on mouse-hover, but can't re-enable it again consistently
-			// (eg: you mouse-hover and then close the window with the cursor still inside it)
-			// - we are ignoring user preference on mouse wheel
-			GameSettings.AXIS_MOUSEWHEEL.primary.scale = 1.0f;
 		}
 
 		public static void On_gui(bool show_window)

@@ -39,6 +39,8 @@ namespace KERBALISM
 			public int totalCrewCapacity;
 			/// <summary>Lowest gee among seats that meet the minimum; 0 if none.</summary>
 			public double marginalGee;
+			/// <summary>Artificial gravity averaged over crew seats, in standard g.</summary>
+			public double seatMeanGee;
 			/// <summary>Cylindrical radius (m) of the marginal qualifying seat.</summary>
 			public double marginalRadius;
 			/// <summary>Vessel spin rate in revolutions per minute.</summary>
@@ -115,6 +117,7 @@ namespace KERBALISM
 			double marginalGee = double.PositiveInfinity;
 			double marginalRadius = double.PositiveInfinity;
 			double maxRpm = sample.rpm;
+			double seatGeeSum = 0.0;
 
 			foreach (Part p in v.parts)
 			{
@@ -177,6 +180,7 @@ namespace KERBALISM
 					return sample;
 				}
 
+				seatGeeSum += gee * capacity;
 				if (gee + double.Epsilon >= requiredGee)
 				{
 					qualifyingCapacity += capacity;
@@ -190,6 +194,7 @@ namespace KERBALISM
 
 			sample.hasCrewableParts = anyCrewable;
 			sample.rpm = maxRpm;
+			sample.seatMeanGee = totalCrewCapacity > 0 ? seatGeeSum / totalCrewCapacity : double.NaN;
 			sample.totalCrewCapacity = totalCrewCapacity;
 			sample.qualifyingCapacity = qualifyingCapacity;
 			if (qualifyingCapacity <= 0)

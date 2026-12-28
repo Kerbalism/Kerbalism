@@ -642,11 +642,22 @@ namespace KERBALISM
             return r0;
         }
 
+        internal struct Sources
+        {
+            public double innerBelt, outerBelt, magnetopause, stars, bodies, background, storm, emitters;
+        }
+
         // return the total environent radiation at position specified
         public static double Compute(Vessel v, Vector3d position, double gamma_transparency, double sunlight, out bool blackout,
                                      out bool magnetosphere, out bool inner_belt, out bool outer_belt, out bool interstellar, out double shieldedRadiation)
+            => Compute(v, position, gamma_transparency, sunlight, out blackout, out magnetosphere, out inner_belt,
+                out outer_belt, out interstellar, out shieldedRadiation, out _);
+
+        internal static double Compute(Vessel v, Vector3d position, double gamma_transparency, double sunlight, out bool blackout,
+            out bool magnetosphere, out bool inner_belt, out bool outer_belt, out bool interstellar, out double shieldedRadiation, out Sources sources)
         {
             // prepare out parameters
+            sources = default;
             blackout = false;
             magnetosphere = false;
             inner_belt = false;
@@ -697,7 +708,9 @@ namespace KERBALISM
                         // allow for radiation field to grow/shrink with solar activity
                         D -= activity * 0.25 / mf.inner_radius;
                         r = RadiationInBelt(D, mf.inner_radius, rb.radiation_inner_gradient);
-                        radiation += r * rb.radiation_inner * (1 + activity * 0.3);
+                        double contribution = r * rb.radiation_inner * (1 + activity * 0.3);
+                        radiation += contribution;
+                        sources.innerBelt += contribution * gamma_transparency;
                     }
                     if (mf.has_outer)
                     {
@@ -707,7 +720,9 @@ namespace KERBALISM
                         // allow for radiation field to grow/shrink with solar activity
                         D -= activity * 0.25 / mf.outer_radius;
                         r = RadiationInBelt(D, mf.outer_radius, rb.radiation_outer_gradient);
-                        radiation += r * rb.radiation_outer * (1 + activity * 0.3);
+                        double contribution = r * rb.radiation_outer * (1 + activity * 0.3);
+                        radiation += contribution;
+                        sources.outerBelt += contribution * gamma_transparency;
                     }
                     if (mf.has_pause)
                     {
@@ -715,7 +730,9 @@ namespace KERBALISM
                         p = gsm.Transform_in(scaled_position);
                         D = mf.Pause_func(p);
 
-                        radiation += Lib.Clamp(D / -0.1332f, 0.0f, 1.0f) * rb.RadiationPause();
+                        double contribution = Lib.Clamp(D / -0.1332f, 0.0f, 1.0f) * rb.RadiationPause();
+                        radiation += contribution;
+                        sources.magnetopause += contribution * gamma_transparency;
 
                         magnetosphere |= D < 0.0f && !Lib.IsSun(rb.body); //< ignore heliopause
                         interstellar |= D > 0.0f && Lib.IsSun(rb.body); //< outside heliopause
@@ -732,7 +749,10 @@ namespace KERBALISM
 						var r1 = DistanceRadiation(r0, distance);
 
 						// clamp to max. surface radiation. when loading on a rescaled system, the vessel can appear to be within the sun for a few ticks
-						radiation += Math.Min(r1, rb.radiation_surface);
+						double contribution = Math.Min(r1, rb.radiation_surface);
+						radiation += contribution;
+						if (Lib.IsSun(body)) sources.stars += contribution * gamma_transparency;
+						else sources.bodies += contribution * gamma_transparency;
 #if DEBUG_RADIATION
 						if (v.loaded) Lib.Log("Radiation " + v + " from surface of " + body + ": " + Lib.HumanReadableRadiation(radiation) + " gamma: " + Lib.HumanReadableRadiation(r1));
 #endif
@@ -753,6 +773,7 @@ namespace KERBALISM
 
             // add extern radiation
             radiation += Settings.ExternRadiation / 3600.0;
+            sources.background = Settings.ExternRadiation / 3600.0 * gamma_transparency;
 
 #if DEBUG_RADIATION
 			if (v.loaded) Lib.Log("Radiation " + v + " extern: " + Lib.HumanReadableRadiation(radiation) + " gamma: " + Lib.HumanReadableRadiation(Settings.ExternRadiation));
@@ -768,7 +789,9 @@ namespace KERBALISM
 			if(Lib.IsSun(v.mainBody) && v.altitude < v.mainBody.Radius)
 			if(v.altitude > v.mainBody.Radius)
 			{
-				radiation += DistanceRadiation(RadiationR0(Info(v.mainBody)), v.altitude);
+				double contribution = DistanceRadiation(RadiationR0(Info(v.mainBody)), v.altitude);
+				radiation += contribution;
+				sources.stars += contribution;
 
 			}
 
@@ -790,6 +813,7 @@ namespace KERBALISM
                     var strength = Storm.RadiationStrength(v, vd);
 
                     radiation += strength;
+                    sources.storm = strength;
                     shieldedRadiation += vd.EnvHabitatInfo.AverageHabitatRadiation(strength);
                 }
             }
@@ -799,6 +823,7 @@ namespace KERBALISM
 			var emitterRadiation = Emitter.Total(v);
 			Profiler.EndSample();
 			radiation += emitterRadiation;
+			sources.emitters = emitterRadiation;
             shieldedRadiation += emitterRadiation;
 
 #if DEBUG_RADIATION
@@ -810,6 +835,7 @@ namespace KERBALISM
             {
                 var nearbyEmitters = Emitter.Nearby(v);
 				radiation += nearbyEmitters;
+                sources.emitters += nearbyEmitters;
                 shieldedRadiation += nearbyEmitters;
 #if DEBUG_RADIATION
 				if (v.loaded) Lib.Log("Radiation " + v + " nearby emitters " + Lib.HumanReadableRadiation(nearbyEmitters));

@@ -43,7 +43,7 @@ namespace KERBALISM
 				p.AddSection
 				(
 				  Local.UI_devices,
-				  Description(),
+				  Description((ScriptType)script_index),
 				  () => p.Prev(ref script_index, (int)ScriptType.last),
 				  () => p.Next(ref script_index, (int)ScriptType.last),
 					 false
@@ -95,14 +95,14 @@ namespace KERBALISM
 			{
 				// get script
 				ScriptType script_type = (ScriptType)script_index;
-				string script_name = Name().ToUpper();
+				string script_name = Name(script_type).ToUpper();
 				Script script = v.KerbalismData().computer.Get(script_type);
 
 				// draw section title and desc
 				p.AddSection
 				(
 				  script_name,
-				  Description(),
+				  Description(script_type),
 				  () => p.Prev(ref script_index, (int)ScriptType.last),
 				  () => p.Next(ref script_index, (int)ScriptType.last)
 				);
@@ -150,15 +150,7 @@ namespace KERBALISM
 					  dev.DisplayName,
 					  state == -1 ? Lib.Color(Local.UI_dontcare, Lib.Kolor.DarkGrey) : Lib.Color(state == 0, Local.Generic_OFF, Lib.Kolor.Yellow, Local.Generic_ON, Lib.Kolor.Green),
 					  string.Empty,
-					  () =>
-					  {
-						  switch (state)
-						  {
-							  case -1: script.Set(dev, true); break;
-							  case 0: script.Set(dev, null); break;
-							  case 1: script.Set(dev, false); break;
-						  }
-					  },
+					  () => script.Cycle(dev),
 					  () => Highlighter.Set(dev.PartId, Color.cyan)
 					);
 					deviceCount++;
@@ -173,9 +165,9 @@ namespace KERBALISM
 		}
 
 		// return short description of a script, or the time-out message
-		static string Name()
+		internal static string Name(ScriptType type)
 		{
-			switch ((ScriptType)script_index)
+			switch (type)
 			{
 				case ScriptType.landed: return Local.DevManager_NameTabLanded;
 				case ScriptType.atmo: return Local.DevManager_NameTabAtmo;
@@ -198,14 +190,14 @@ namespace KERBALISM
 				case ScriptType.drive_full: return Local.DevManager_NameTabDriveFull;
 				case ScriptType.drive_empty: return Local.DevManager_NameTabDriveEmpty;
 			}
-			return string.Empty;
+			return Local.UI_devices;
 		}
 
 		// return short description of a script, or the time-out message
-		static string Description()
+		internal static string Description(ScriptType type)
 		{
-			if (script_index == 0) return Local.DevManager_TabManual;//Control vessel components directly
-			switch ((ScriptType)script_index)
+			if (type == 0) return Local.DevManager_TabManual;//Control vessel components directly
+			switch (type)
 			{
 				case ScriptType.landed: return Local.DevManager_TabLanded;        // <i>Called on landing</i>
 				case ScriptType.atmo: return Local.DevManager_TabAtmo;          // <i>Called on entering atmosphere</i>

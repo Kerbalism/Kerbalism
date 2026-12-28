@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -8,25 +7,33 @@ namespace KERBALISM.KsmGui
 	public class KsmGuiTooltip : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 	{
 		private string tooltipText;
-		bool IsTooltipOverThis = false;
+		private Func<string> content;
+		private bool hovering;
 
 		public void OnPointerEnter(PointerEventData eventData)
 		{
-			KsmGuiTooltipController.Instance.ShowTooltip(tooltipText);
-			IsTooltipOverThis = true;
+			hovering = true;
+			KsmGuiTooltipController.Instance.ShowTooltip(content != null ? content() : tooltipText);
 		}
 
-		public void OnPointerExit(PointerEventData eventData)
+		public void OnPointerExit(PointerEventData eventData) => Hide();
+		private void OnDisable() => Hide();
+
+		private void Hide()
 		{
-			KsmGuiTooltipController.Instance.HideTooltip();
-			IsTooltipOverThis = false;
+			if (hovering && KsmGuiTooltipController.Instance != null)
+				KsmGuiTooltipController.Instance.HideTooltip();
+			hovering = false;
 		}
 
-		public void SetTooltipText(string text)
+		public void SetTooltipText(string text) => SetContent(text, null);
+
+		internal void SetContent(string text, Func<string> onHover)
 		{
+			if (onHover == null && content == null && tooltipText == text) return;
 			tooltipText = text;
-			if (IsTooltipOverThis)
-				KsmGuiTooltipController.Instance.SetTooltipText(text);
+			content = onHover;
+			if (hovering) KsmGuiTooltipController.Instance.ShowTooltip(content != null ? content() : tooltipText);
 		}
 	}
 }

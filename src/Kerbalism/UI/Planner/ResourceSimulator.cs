@@ -943,6 +943,7 @@ namespace KERBALISM.Planner
 		}
 
 		Dictionary<string, SimulatedResource> resources = new Dictionary<string, SimulatedResource>();
+		internal IEnumerable<SimulatedResource> Resources => resources.Values;
 		List<SimulatedRecipe> recipes = new List<SimulatedRecipe>();
 	}
 

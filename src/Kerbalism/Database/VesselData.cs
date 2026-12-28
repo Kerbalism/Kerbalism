@@ -42,6 +42,9 @@ namespace KERBALISM
 
 		/// <summary>name of last file being transmitted, or empty if nothing is being transmitted</summary>
 		public List<File> filesTransmitted;
+		internal double ScienceElapsedSeconds { get; set; }
+		internal double TransmitRate { get; set; }
+		internal double TransmitPower { get; set; }
 
 		#endregion
 
@@ -56,6 +59,7 @@ namespace KERBALISM
 		public bool cfg_highlights;   // show/hide malfunction highlights
 		public bool cfg_showlink;     // show/hide link line
 		public bool cfg_show;         // show/hide vessel in monitor
+		internal bool IsPinned { get; set; }
 		public Computer computer;     // store scripts
 		public bool deviceTransmit;   // vessel wide automation : enable/disable data transmission
 
@@ -92,8 +96,17 @@ namespace KERBALISM
 		private Dictionary<string, SupplyData> supplies; // supplies data
 		public List<uint> scansat_id; // used to remember scansat sensors that were disabled
 		public double scienceTransmitted;
+		internal double DataTransmitted { get; set; } // MB actually sent since this counter was introduced
 
 		public Dictionary<Process, DumpSpecs.ActiveValve> dumpValves;
+		internal readonly Dictionary<Process, Process.Telemetry> ProcessStates = new Dictionary<Process, Process.Telemetry>();
+
+		internal Process.Telemetry ObserveProcess(Process process)
+		{
+			if (!ProcessStates.TryGetValue(process, out Process.Telemetry state))
+				ProcessStates.Add(process, state = new Process.Telemetry());
+			return state;
+		}
 
 		/// <summary>
 		/// SystemHeat background thermal calibration, by loop id. Captured on the first background step after
@@ -112,6 +125,8 @@ namespace KERBALISM
 		public int EnvSpinQualifyingCapacity => spinQualifyingCapacity; int spinQualifyingCapacity;
 		private float spinSampleMinArtificialG;
 		public double EnvSpinRpm => spinRpm; double spinRpm;
+		internal double SpinSeatGravity => spinSnapshotValid ? spinSeatMeanGee : double.NaN;
+		private double spinSeatMeanGee = double.NaN;
 
 		// Loaded-only spin stability tracking. Never persisted: a vessel must demonstrate
 		// stable rotation again after being unpacked before a new snapshot is accepted.
@@ -166,6 +181,7 @@ namespace KERBALISM
 
 		/// <summary> [environment] radiation at vessel position</summary>
 		public double EnvRadiation => radiation; double radiation;
+		internal Radiation.Sources RadiationSources;
 
 		/// <summary> [environment] radiation effective for habitats/EVAs</summary>
 		public double EnvHabitatRadiation => shieldedRadiation; double shieldedRadiation;
@@ -883,10 +899,7 @@ namespace KERBALISM
 			cfg_show = true;
 			deviceTransmit = true;
 
-			spinSnapshotValid = false;
-			spinQualifyingCapacity = 0;
-			spinSampleMinArtificialG = 0.0f;
-			spinRpm = 0.0;
+			InvalidateSpinComfortSnapshot();
 
 			// note : we check that at vessel creation and persist it, as the vesselType can be changed by the player
 			isSerenityGroundController = pv != null && pv.vesselType == VesselType.DeployedScienceController;
@@ -954,11 +967,14 @@ namespace KERBALISM
 			// the high-warp/full-period exposure metric.
 			solarPanelsAverageHighWarpExposure = Lib.ConfigValue(node, "solarPanelsAverageAnalyticExposure", -1.0);
 			scienceTransmitted = Lib.ConfigValue(node, "scienceTransmitted", 0.0);
+			DataTransmitted = Lib.ConfigValue(node, "dataTransmitted", 0.0);
+			IsPinned = Lib.ConfigValue(node, "uiPinned", false);
 
 			spinSnapshotValid = Lib.ConfigValue(node, "spinSnapshotValid", false);
 			spinQualifyingCapacity = Lib.ConfigValue(node, "spinQualifyingCapacity", -1);
 			spinSampleMinArtificialG = Lib.ConfigValue(node, "spinSampleMinArtificialG", 0.0f);
 			spinRpm = Lib.ConfigValue(node, "spinRpm", 0.0);
+			spinSeatMeanGee = Lib.ConfigValue(node, "spinSeatMeanGee", double.NaN);
 			// Legacy whole-crew min-g snapshots are incompatible with capacity coverage.
 			if (spinQualifyingCapacity < 0 || node.HasValue("spinMinGee"))
 				InvalidateSpinComfortSnapshot();
@@ -1041,6 +1057,16 @@ namespace KERBALISM
 
 			dumpValves = new Dictionary<Process, DumpSpecs.ActiveValve>();
 			ConfigNode dumpSpecsNode = node.GetNode("dump_specs");
+			ConfigNode limitsNode = node.GetNode("processLimits");
+			if (limitsNode != null)
+			{
+				foreach (ConfigNode.Value limit in limitsNode.values)
+				{
+					Process process = Profile.processes.Find(p => p.name == limit.name);
+					if (process != null && int.TryParse(limit.value, out int percent) && percent >= 0 && percent < 100)
+						ObserveProcess(process).LimitPercent = percent;
+				}
+			}
 			if (dumpSpecsNode != null)
 			{
 				foreach (ConfigNode.Value dumpValue in node.GetNode("dump_specs").values)
@@ -1112,12 +1138,15 @@ namespace KERBALISM
 
 			node.AddValue("solarPanelsAverageAnalyticExposure", solarPanelsAverageHighWarpExposure);
 			node.AddValue("scienceTransmitted", scienceTransmitted);
+			node.AddValue("dataTransmitted", DataTransmitted);
+			node.AddValue("uiPinned", IsPinned);
 
 			ValidateSpinComfortSnapshot();
 			node.AddValue("spinSnapshotValid", spinSnapshotValid);
 			node.AddValue("spinQualifyingCapacity", spinQualifyingCapacity);
 			node.AddValue("spinSampleMinArtificialG", spinSampleMinArtificialG);
 			node.AddValue("spinRpm", spinRpm);
+			if (SpinComfort.IsFinite(SpinSeatGravity)) node.AddValue("spinSeatMeanGee", spinSeatMeanGee);
 
 			node.AddValue("vesselSurfaceArea", vesselSurfaceArea);
 			node.AddValue("vesselSolarCrossSection", vesselSolarCrossSection);
@@ -1159,6 +1188,13 @@ namespace KERBALISM
 			}
 
 			var dump_node = node.AddNode("dump_specs");
+			ConfigNode limitsNode = null;
+			foreach (var entry in ProcessStates)
+			{
+				if (entry.Value.LimitPercent == 100) continue;
+				if (limitsNode == null) limitsNode = node.AddNode("processLimits");
+				limitsNode.AddValue(entry.Key.name, entry.Value.LimitPercent);
+			}
 			foreach (KeyValuePair<Process, DumpSpecs.ActiveValve> dumpSpec in dumpValves)
 			{
 				dump_node.AddValue(dumpSpec.Key.name, dumpSpec.Value.ValveIndex);
@@ -1262,6 +1298,7 @@ namespace KERBALISM
 			spinQualifyingCapacity = sample.qualifyingCapacity;
 			spinSampleMinArtificialG = requiredGee;
 			spinRpm = sample.rpm;
+			spinSeatMeanGee = sample.seatMeanGee;
 
 			// A stationary / non-crewable vessel has a valid negative sample and needs no axis check.
 			if (!sample.hasCrewableParts || sample.rpm <= double.Epsilon)
@@ -1301,6 +1338,7 @@ namespace KERBALISM
 
 		private void ValidateSpinComfortSnapshot()
 		{
+			if (!SpinComfort.IsFinite(spinSeatMeanGee) || spinSeatMeanGee < 0.0) spinSeatMeanGee = double.NaN;
 			if (spinQualifyingCapacity < 0
 				|| !SpinComfort.IsFinite(spinRpm)
 				|| spinRpm < 0.0
@@ -1318,6 +1356,7 @@ namespace KERBALISM
 			spinQualifyingCapacity = 0;
 			spinSampleMinArtificialG = 0.0f;
 			spinRpm = 0.0;
+			spinSeatMeanGee = double.NaN;
 		}
 
 		private void ResetSpinStability()
@@ -1605,7 +1644,8 @@ namespace KERBALISM
 			gammaTransparency = Sim.GammaTransparency(Vessel.mainBody, Vessel.altitude);
 
 			bool new_innerBelt, new_outerBelt, new_magnetosphere;
-			radiation = Radiation.Compute(Vessel, position, EnvGammaTransparency, mainSun.SunlightFactor, out blackout, out new_magnetosphere, out new_innerBelt, out new_outerBelt, out interstellar, out shieldedRadiation);
+			radiation = Radiation.Compute(Vessel, position, EnvGammaTransparency, mainSun.SunlightFactor, out blackout,
+				out new_magnetosphere, out new_innerBelt, out new_outerBelt, out interstellar, out shieldedRadiation, out RadiationSources);
 
 			if (new_innerBelt != innerBelt || new_outerBelt != outerBelt || new_magnetosphere != magnetosphere)
 			{

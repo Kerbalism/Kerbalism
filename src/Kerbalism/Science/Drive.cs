@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using KSP.Localization;
 
@@ -74,6 +75,8 @@ namespace KERBALISM
 			{
 				Send(fileName, true);
 			}
+			foreach (string fileName in Lib.Tokenize(Lib.ConfigValue(node, "holdFileNames", string.Empty), ','))
+				Send(fileName, false);
 		}
 
 		public void Save(ConfigNode node)
@@ -97,13 +100,8 @@ namespace KERBALISM
 			node.AddValue("dataCapacity", dataCapacity);
 			node.AddValue("sampleCapacity", sampleCapacity);
 
-			string fileNames = string.Empty;
-			foreach (string subjectId in fileSendFlags.Keys)
-			{
-				if (fileNames.Length > 0) fileNames += ",";
-				fileNames += subjectId;
-			}
-			node.AddValue("sendFileNames", fileNames);
+			node.AddValue("sendFileNames", string.Join(",", fileSendFlags.Where(pair => pair.Value).Select(pair => pair.Key)));
+			node.AddValue("holdFileNames", string.Join(",", fileSendFlags.Where(pair => !pair.Value).Select(pair => pair.Key)));
 		}
 
 
@@ -168,6 +166,35 @@ namespace KERBALISM
 		{
 			if (!fileSendFlags.ContainsKey(subjectId)) return PreferencesScience.Instance.transmitScience;
 			return fileSendFlags[subjectId];
+		}
+
+		// Move only the selected subject. Its in-flight science total is already accounted for.
+		internal double MoveFile(File file, Drive destination)
+		{
+			if (file == null || destination == null || destination == this || destination.is_private || is_private
+				|| !files.TryGetValue(file.subjectData, out File source) || source != file)
+				return 0.0;
+
+			double amount = Math.Min(file.size, destination.FileCapacityAvailable());
+			if (!(amount > 0.0)) return 0.0;
+			if (!destination.files.TryGetValue(file.subjectData, out File target))
+			{
+				target = new File(file);
+				destination.files.Add(file.subjectData, target);
+				string subjectId = file.subjectData.Id;
+				if (fileSendFlags.TryGetValue(subjectId, out bool send)) destination.Send(subjectId, send);
+				else destination.fileSendFlags.Remove(subjectId);
+			}
+			else if (target.useStockCrediting != file.useStockCrediting)
+			{
+				// A drive stores a single recovery crediting mode per subject.
+				return 0.0;
+			}
+			target.size += amount;
+			file.size -= amount;
+			if (file.size == 0.0)
+				files.Remove(file.subjectData);
+			return amount;
 		}
 
 		// add science sample, creating new sample or incrementing existing one

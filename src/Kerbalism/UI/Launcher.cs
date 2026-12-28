@@ -20,6 +20,7 @@ namespace KERBALISM
 			tooltip = new Tooltip();
 
 			GameEvents.onGUIApplicationLauncherReady.Add(Create);
+			GameEvents.onGameSceneLoadRequested.Add(scene => { leavingSettings = DB.ui; hoverUntil = 0f; });
 		}
 
 		public void Create()
@@ -72,11 +73,37 @@ namespace KERBALISM
 
 		public void Update()
 		{
-			// do nothing if GUI has not been initialized
-			if (!ui_initialized)
+			if (!ui_initialized || DB.ui == null || DB.ui == leavingSettings || vesselListLauncher == null || !vesselListLauncher.isActiveAndEnabled)
+			{
+				management?.Display(false);
+				detached?.Display(false);
 				return;
+			}
 
-			// do nothing if the UI is not shown
+			if (currentSettings != DB.ui)
+			{
+				// A quickload can replace every VesselData without changing the scene.
+				management?.CloseWindow();
+				detached?.CloseWindow();
+				currentSettings = DB.ui;
+				leavingSettings = null;
+				if (currentSettings.managementWindows.TryGetValue(HighLogic.LoadedScene, out UIData.WindowPlacement saved) && saved.reopen)
+					OpenDetached(saved.page, saved.vessel);
+			}
+			detached?.Display(true);
+
+			if (!classicView)
+			{
+				bool overPanel = management != null && management.IsHovered;
+				if (overPanel || vesselListLauncher.IsHovering)
+					hoverUntil = Time.unscaledTime + 0.15f;
+				bool visible = vesselListLauncher.toggleButton.Value || Time.unscaledTime < hoverUntil;
+				if (visible && management == null && KsmGui.KsmGuiMasterController.Instance != null)
+					management = new ManagementWindow(OpenClassic, CloseManagement, () => management = null, OpenDetached);
+				management?.Display(visible);
+				return;
+			}
+
 			if (win_rect.width == 0f)
 				return;
 
@@ -96,7 +123,7 @@ namespace KERBALISM
 		public void On_gui()
 		{
 			// do nothing if GUI has not been initialized
-			if (!ui_initialized)
+			if (!ui_initialized || !classicView || vesselListLauncher == null)
 				return;
 
 			// render the window
@@ -119,7 +146,8 @@ namespace KERBALISM
 
 				// get window size
 				float width = Lib.IsEditor() ? Planner.Planner.Width() : monitor.Width();
-				float height = Lib.IsEditor() ? Planner.Planner.Height() : monitor.Height();
+				float switchHeight = Styles.ScaleFloat(20.0f);
+				float height = (Lib.IsEditor() ? Planner.Planner.Height() : monitor.Height()) + switchHeight;
 
 				// calculate window position
 				float left = screen_width - width;
@@ -143,6 +171,13 @@ namespace KERBALISM
 
 				// a bit of spacing between title and content
 				GUILayout.Space(Styles.ScaleFloat(10.0f));
+				if (GUILayout.Button(Local.Management_Window, Styles.section_text, GUILayout.Height(switchHeight)))
+				{
+					classicView = false;
+					win_rect.width = 0f;
+					InputLockManager.RemoveControlLock("KerbalismMainGUILock");
+					clickThroughLocked = false;
+				}
 
 				// draw planner in the editors, monitor everywhere else
 				if (!Lib.IsEditor())
@@ -189,6 +224,38 @@ namespace KERBALISM
 
 		// initialized flag
 		bool ui_initialized;
+		private ManagementWindow management;
+		private ManagementWindow detached;
+		private UIData currentSettings, leavingSettings;
+		private float hoverUntil;
+		private bool classicView;
+
+		private void OpenDetached(ManagementWindow.Page page, System.Guid vessel)
+		{
+			if (KsmGui.KsmGuiMasterController.Instance == null) return;
+			if (detached == null)
+			{
+				if (!DB.ui.managementWindows.TryGetValue(HighLogic.LoadedScene, out UIData.WindowPlacement state))
+					DB.ui.managementWindows.Add(HighLogic.LoadedScene, state = new UIData.WindowPlacement());
+				detached = new ManagementWindow(null, null, () => detached = null, null, state);
+			}
+			detached.ShowPage(page, vessel);
+			detached.Display(true);
+		}
+
+		private void OpenClassic()
+		{
+			management?.Display(false);
+			classicView = true;
+			vesselListLauncher.SetTrue(false);
+		}
+
+		private void CloseManagement()
+		{
+			vesselListLauncher.SetFalse(false);
+			hoverUntil = 0f;
+			management?.Display(false);
+		}
 
 		// store reference to applauncher button
 		ApplicationLauncherButton vesselListLauncher;

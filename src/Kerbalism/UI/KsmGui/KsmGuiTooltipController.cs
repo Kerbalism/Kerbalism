@@ -52,7 +52,7 @@ namespace KERBALISM.KsmGui
 			toplayout.childControlHeight = true;
 			toplayout.childControlWidth = true;
 			toplayout.childForceExpandHeight = false;
-			toplayout.childForceExpandWidth = false;
+			toplayout.childForceExpandWidth = true;
 
 			ContentSizeFitter topFitter = tooltipObject.AddComponent<ContentSizeFitter>();
 			topFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
@@ -70,7 +70,7 @@ namespace KERBALISM.KsmGui
 			borderLayout.childControlHeight = true;
 			borderLayout.childControlWidth = true;
 			borderLayout.childForceExpandHeight = false;
-			borderLayout.childForceExpandWidth = false;
+			borderLayout.childForceExpandWidth = true;
 
 			Image borderImage = border.AddComponent<Image>();
 			borderImage.color = KsmGuiStyle.tooltipBorderColor;
@@ -88,7 +88,7 @@ namespace KERBALISM.KsmGui
 			backgroundLayout.childControlHeight = true;
 			backgroundLayout.childControlWidth = true;
 			backgroundLayout.childForceExpandHeight = false;
-			backgroundLayout.childForceExpandWidth = false;
+			backgroundLayout.childForceExpandWidth = true;
 
 			Image backgroundImage = background.AddComponent<Image>();
 			backgroundImage.color = KsmGuiStyle.tooltipBackgroundColor;
@@ -115,18 +115,21 @@ namespace KERBALISM.KsmGui
 
 		public void SetTooltipText(string text)
 		{
-			textComponent.SetText(text);
+			if (IsVisible) ShowTooltip(text); else textComponent.SetText(text);
 		}
 
 		public void ShowTooltip(string text)
 		{
-			if (!string.IsNullOrEmpty(text))
-			{
-				tooltipObject.SetActive(true);
-				textComponent.SetText(text);
-				LayoutRebuilder.ForceRebuildLayoutImmediate(TopTransform);
-				IsVisible = true;
-			}
+			if (string.IsNullOrEmpty(text)) { HideTooltip(); return; }
+			if (IsVisible && textComponent.text == text) return;
+			tooltipObject.SetActive(true);
+			textComponent.SetText(text);
+			var canvasRect = (RectTransform)TopTransform.parent;
+			float width = Mathf.Min(canvasRect.rect.width, KsmGuiStyle.tooltipMaxWidth, textComponent.GetPreferredValues(text).x + 14f);
+			TopTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+			LayoutRebuilder.ForceRebuildLayoutImmediate(TopTransform);
+			IsVisible = true;
+			Position();
 		}
 
 		public void HideTooltip()
@@ -137,15 +140,23 @@ namespace KERBALISM.KsmGui
 
 		private void Update()
 		{
-			if (IsVisible)
-			{
-				Vector3 mouseWorldPos;
-				RectTransformUtility.ScreenPointToWorldPointInRectangle(TopTransform, Input.mousePosition, UIMasterController.Instance.uiCamera, out mouseWorldPos);
+			if (IsVisible) Position();
+		}
 
-				mouseWorldPos.x -= ContentTransform.rect.width / 2f;
-				mouseWorldPos.y += 15f;
-				TopTransform.position = mouseWorldPos;
-			}
+		private void Position()
+		{
+			var canvasRect = (RectTransform)TopTransform.parent;
+			RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, Input.mousePosition,
+				UIMasterController.Instance.uiCamera, out Vector2 cursor);
+			Rect bounds = canvasRect.rect;
+			Vector2 size = TopTransform.rect.size;
+			float x = cursor.x + 10f;
+			if (x + size.x > bounds.xMax) x = cursor.x - size.x - 10f;
+			float y = cursor.y - size.y - 12f;
+			if (y < bounds.yMin) y = cursor.y + 12f;
+			TopTransform.localPosition = new Vector3(
+				Mathf.Clamp(x, bounds.xMin, Mathf.Max(bounds.xMin, bounds.xMax - size.x)),
+				Mathf.Clamp(y, bounds.yMin, Mathf.Max(bounds.yMin, bounds.yMax - size.y)), 0);
 		}
 	}
 }
