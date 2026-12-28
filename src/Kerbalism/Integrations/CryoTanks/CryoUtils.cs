@@ -58,12 +58,9 @@ namespace KERBALISM
 			if (proto == null)
 				return;
 
-			double removed = System.Math.Min(proto.amount, amount);
-			proto.amount -= removed;
-
-			ResourceInfo vesselResource = KERBALISM.ResourceCache.GetResource(v, resourceName);
-			if (vesselResource.Amount >= removed)
-				vesselResource.Consume(removed, KERBALISM.ResourceBroker.GetOrCreate("CryoTank", KERBALISM.ResourceBroker.BrokerCategory.VesselSystem, brokerTitle));
+			ResourceInfo vesselResource = ResourceCache.GetResource(v, resourceName);
+			ResourceBroker broker = ResourceBroker.GetOrCreate("CryoTank", ResourceBroker.BrokerCategory.VesselSystem, brokerTitle);
+			vesselResource.ConsumeFromPart(proto, amount, broker);
 		}
 	}
 }

@@ -742,8 +742,11 @@ namespace KERBALISM
 		/// <summary> True if an interval-based rule consumption/production was processed in the last simulation step</summary>
 		public bool IntervalRuleHappened { get; private set; }
 
-		/// <summary> Not yet consumed or produced amount that will be synchronized to the vessel parts in Sync()</summary>
+		/// <summary>Net change reserved for this step, including consumption already applied to specific parts.</summary>
 		public double Deferred { get; private set; }
+
+		// Amount already removed from flow-enabled part snapshots during this step.
+		private double consumedFromParts;
 
 		/// <summary> Amount of resource</summary>
 		public double Amount { get; private set; }
@@ -850,6 +853,20 @@ namespace KERBALISM
 				brokersResourceAmounts.Add(broker, -quantity);
 		}
 
+		/// <summary>Consume from this unloaded tank and account for the loss in the vessel's flowable supply.</summary>
+		internal void ConsumeFromPart(ProtoPartResourceSnapshot tank, double quantity, ResourceBroker broker)
+		{
+			double consumed = Math.Min(tank.amount, quantity);
+			if (!(consumed > 0.0)) return;
+
+			tank.amount -= consumed;
+			if (!tank.flowState) return;
+
+			// Recipes read Amount + Deferred before Sync reads the updated tank.
+			Consume(consumed, broker);
+			consumedFromParts += consumed;
+		}
+
 		/// <summary>synchronize resources from cache to vessel</summary>
 		/// <remarks>
 		/// this function will also sync from vessel to cache so you can always use the
@@ -898,8 +915,8 @@ namespace KERBALISM
 			Amount = pts.amount;
 			Capacity = pts.maxAmount;
 
-			// As we haven't yet synchronized anything, changes to amount can only come from non-Kerbalism producers or consumers
-			double unsupportedBrokersRate = Amount - oldAmount;
+			// Part-local consumption is already attributed to its broker.
+			double unsupportedBrokersRate = Amount - oldAmount + consumedFromParts;
 			// Avoid false detection due to precision errors
 			if (Math.Abs(unsupportedBrokersRate) < 1e-05) unsupportedBrokersRate = 0.0;
 			// Calculate the resulting rate
@@ -907,6 +924,10 @@ namespace KERBALISM
 
 			// Detect flow state changes
 			bool flowStateChanged = Capacity - oldCapacity > 1e-05;
+
+			// The snapshots already include the part-local withdrawals. Apply only the remaining requests.
+			Deferred += consumedFromParts;
+			consumedFromParts = 0.0;
 
 			// clamp consumption/production to vessel amount/capacity
 			// - if deferred is negative, then amount is guaranteed to be greater than zero
