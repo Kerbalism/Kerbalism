@@ -1095,7 +1095,8 @@ namespace KERBALISM
 						PartModule module_prefab = Lib.ModulePrefab(part_prefab.Modules, m.moduleName, PD);
 						if (!module_prefab) continue;
 
-						string r = Lib.Proto.GetString(m, "redundancy", string.Empty);
+						// redundancy is a KSPField without isPersistant: it is never in the snapshot, take it from the prefab
+						string r = ((Reliability)module_prefab).redundancy;
 						if (r == redundancy)
 						{
 							double last = Lib.Proto.GetDouble(m, "last");
