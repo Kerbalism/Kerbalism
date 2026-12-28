@@ -39,9 +39,13 @@ namespace KERBALISM
 		[KSPField] public string anim_loop = string.Empty; // loop animation
 		[KSPField] public bool anim_loop_reverse = false;
 
+		internal const int NoRecordedSituation = -1;
+
 		// persistence
 		[KSPField(isPersistant = true)] public string issue = string.Empty;
 		[KSPField(isPersistant = true)] public int situationId;
+		// The UI follows the current situation even while stopped. Keep the recording site until reset.
+		[KSPField(isPersistant = true)] private int recordedSituationId = NoRecordedSituation;
 		[KSPField(isPersistant = true)] public bool didPrepare = false;
 		[KSPField(isPersistant = true)] public bool shrouded = false;
 		[KSPField(isPersistant = true)] public double remainingSampleMass = 0.0;
@@ -153,6 +157,29 @@ namespace KERBALISM
 				AnimationGroup = part.Modules.OfType<ModuleAnimationGroup>().FirstOrDefault();
 
 			base.OnLoad(node);
+
+			if (!string.IsNullOrEmpty(crew_reset) && !node.HasValue(nameof(recordedSituationId)))
+				recordedSituationId = LegacyRecordingId(node, status);
+		}
+
+		// Older saves only identify the recording site while the experiment is actively collecting.
+		private static int LegacyRecordingId(ConfigNode node, ExpStatus savedStatus)
+		{
+			if ((savedStatus == ExpStatus.Running || savedStatus == ExpStatus.Forced)
+				&& int.TryParse(node.GetValue(nameof(situationId)), out int id))
+				return id;
+
+			return NoRecordedSituation;
+		}
+
+		private int GetOrMigrateRecordedSituation(ProtoPartModuleSnapshot module, ExpStatus savedStatus)
+		{
+			if (string.IsNullOrEmpty(crew_reset)) return NoRecordedSituation;
+			if (int.TryParse(module.moduleValues.GetValue(nameof(recordedSituationId)), out int id)) return id;
+
+			id = LegacyRecordingId(module.moduleValues, savedStatus);
+			Lib.Proto.Set(module, nameof(recordedSituationId), id);
+			return id;
 		}
 
 		public override void OnStart(StartState state)
@@ -314,12 +341,10 @@ namespace KERBALISM
 				}
 
 				Events["Prepare"].guiName = Lib.BuildString(Local.Module_Experiment_Prepare +" <b>", ExpInfo.Title, "</b>");//Prepare
-				Events["Prepare"].active = !didPrepare && prepare_cs != null && subject == null;
+				Events["Prepare"].active = !didPrepare && prepare_cs != null;
 
 				Events["Reset"].guiName = Lib.BuildString(Local.Module_Experiment_Reset +" <b>", ExpInfo.Title, "</b>");//Reset
-				// we need a reset either if we have recorded data or did a setup
-				bool resetActive = (reset_cs != null || prepare_cs != null) && subject != null;
-				Events["Reset"].active = resetActive;
+				Events["Reset"].active = reset_cs != null && (recordedSituationId != NoRecordedSituation || didPrepare);
 			}
 			// in the editor
 			else if (Lib.IsEditor())
@@ -392,6 +417,7 @@ namespace KERBALISM
 				expState,
 				Kerbalism.elapsed_s,
 				ref situationId,
+				ref recordedSituationId,
 				ref remainingSampleMass,
 				out subject,
 				out issue,
@@ -448,13 +474,17 @@ namespace KERBALISM
 			uint privateHdId = Lib.Proto.GetUInt(m, "privateHdId", 0u);
 			var oldStatus = Lib.Proto.GetEnum<ExpStatus>(m, "status", ExpStatus.Stopped);
 
+			int previousRecordedId = GetOrMigrateRecordedSituation(m, oldStatus);
+			int recordedId = previousRecordedId;
+
 			string issue;
 			SubjectData subjectData;
+			double productionFactor;
 
 			Profiler.BeginSample("Experiment.BackgroundUpdate.RunningUpdate");
 			try
 			{
-				double prodFactor = RunningUpdate(
+				productionFactor = RunningUpdate(
 					v, vd, GetSituation(vd), this, privateHdId, didPrepare, shrouded, // "this" is the prefab
 					ec,
 					resources,
@@ -463,6 +493,7 @@ namespace KERBALISM
 					expState,
 					elapsed_s,
 					ref situationId,
+					ref recordedId,
 					ref remainingSampleMass,
 					out subjectData,
 					out issue,
@@ -477,9 +508,11 @@ namespace KERBALISM
 
 			var newStatus = GetStatus(expState, subjectData, issue);
 			Lib.Proto.Set(m, "situationId", situationId);
+			if (recordedId != previousRecordedId)
+				Lib.Proto.Set(m, nameof(recordedSituationId), recordedId);
 			Lib.Proto.Set(m, "status", newStatus);
 			Lib.Proto.Set(m, "issue", issue);
-			Lib.Proto.Set(m, "prodFactor", prodFactor);
+			Lib.Proto.Set(m, "prodFactor", productionFactor);
 
 			if (expInfo.SampleMass > 0.0)
 				Lib.Proto.Set(m, "remainingSampleMass", remainingSampleMass);
@@ -493,25 +526,23 @@ namespace KERBALISM
 			Vessel v, VesselData vd, Situation vs, Experiment prefab, uint hdId, bool didPrepare, bool isShrouded,
 			ResourceInfo ec, VesselResources resources, List<ObjectPair<string, double>> resourceDefs,
 			ExperimentInfo expInfo, RunningState expState, double elapsed_s,
-			ref int lastSituationId, ref double remainingSampleMass, out SubjectData subjectData, out string mainIssue,
+			ref int situationId, ref int recordedSituationId, ref double remainingSampleMass, out SubjectData subjectData, out string mainIssue,
 			ProtoPartSnapshot protoPart = null)
 		{
 			mainIssue = string.Empty;
 
 			subjectData = ScienceDB.GetSubjectData(expInfo, vs);
 
-			bool subjectHasChanged;
 			if (subjectData != null)
 			{
-				subjectHasChanged = lastSituationId != subjectData.Situation.Id;
-				lastSituationId = subjectData.Situation.Id;
+				situationId = subjectData.Situation.Id;
 			}
 			else
 			{
 				try
 				{
 					vd.IsSimulated = vd.CheckIfSimulated();
-					lastSituationId = vd.VesselSituations.FirstSituation.Id;
+					situationId = vd.VesselSituations.FirstSituation.Id;
 					mainIssue = Local.Module_Experiment_issue1;//"invalid situation"
 					return 0.0;
 				}
@@ -532,7 +563,8 @@ namespace KERBALISM
 				return 0.0;
 			}
 
-			if (subjectHasChanged && prefab.crew_reset.Length > 0)
+			bool requiresReset = !string.IsNullOrEmpty(prefab.crew_reset);
+			if (requiresReset && recordedSituationId != NoRecordedSituation && recordedSituationId != situationId)
 			{
 				mainIssue = Local.Module_Experiment_issue3;//"reset required"
 				return 0.0;
@@ -737,6 +769,9 @@ namespace KERBALISM
 				if (usesSampleReservoir)
 					remainingSampleMass -= massDelta;
 			}
+
+			if (requiresReset)
+				recordedSituationId = situationId;
 
 			// consume resources
 			ec.Consume(prefab.ec_rate * elapsed_s, ResourceBroker.Experiment);
@@ -953,6 +988,8 @@ namespace KERBALISM
 			Lib.Proto.Set(protoModule, "expState", expState);
 
 			var oldStatus = Lib.Proto.GetEnum<ExpStatus>(protoModule, "status", ExpStatus.Stopped);
+			// A remote toggle can precede the first background update of an older save.
+			prefab.GetOrMigrateRecordedSituation(protoModule, oldStatus);
 			var newStatus = GetStatus(expState,
 				ScienceDB.GetSubjectData(ScienceDB.GetExperimentInfo(prefab.experiment_id), prefab.GetSituation(v.KerbalismData())),
 				Lib.Proto.GetString(protoModule, "issue")
@@ -1018,10 +1055,8 @@ namespace KERBALISM
 		[KSPEvent(guiActiveUnfocused = true, guiName = "_", active = false, groupName = "Science", groupDisplayName = "#KERBALISM_Group_Science")]//Science
 		public void Prepare()
 		{
-            Vessel v = FlightGlobals.ActiveVessel;
-            if (v == null) return;
-
-            if (prepare_cs == null)
+			Vessel v = FlightGlobals.ActiveVessel;
+			if (v == null || prepare_cs == null)
 				return;
 
 			// check trait
@@ -1034,8 +1069,9 @@ namespace KERBALISM
 					Local.Module_Experiment_Message2,//"I will not even know where to start"
 					Local.Module_Experiment_Message3//"I'm afraid I can't do that"
 				  ),
-				  reset_cs.Warning()
+				  prepare_cs.Warning()
 				);
+				return;
 			}
 
 			didPrepare = true;
@@ -1082,7 +1118,7 @@ namespace KERBALISM
 				return false;
 			}
 
-			situationId = 0;
+			recordedSituationId = NoRecordedSituation;
 			didPrepare = false;
 
 			if (showMessage)
