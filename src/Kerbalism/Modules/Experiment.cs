@@ -556,7 +556,8 @@ namespace KERBALISM
 				}
 			}
 
-			if (!prefab.sample_collecting && remainingSampleMass <= 0.0 && expInfo.SampleMass > 0.0)
+			bool usesSampleReservoir = expInfo.IsSample && !prefab.sample_collecting;
+			if (usesSampleReservoir && remainingSampleMass <= 0.0)
 			{
 				mainIssue = Local.Module_Experiment_issue6;//"depleted"
 				return 0.0;
@@ -602,6 +603,10 @@ namespace KERBALISM
 
 			if (expState != RunningState.Forced)
 				chunkSize = Math.Min(chunkSize, scienceRemaining / subjectData.SciencePerMB);
+
+			// Limit the last partial sample before selecting a drive and scaling resource consumption.
+			if (usesSampleReservoir)
+				chunkSize = Math.Min(chunkSize, remainingSampleMass / expInfo.MassPerMB);
 
 			Drive drive = GetDrive(vd, hdId, chunkSize, subjectData);
 			if (drive == null)
@@ -686,7 +691,7 @@ namespace KERBALISM
 				return 0.0;
 			}
 
-			chunkSize = chunkSizeMax * prodFactor;
+			chunkSize = Math.Min(chunkSize, chunkSizeMax * prodFactor);
 			elapsed_s *= prodFactor;
 			double massDelta = chunkSize * expInfo.MassPerMB;
 
@@ -717,19 +722,24 @@ namespace KERBALISM
 			}
 			else
 			{
-				drive.Record_sample(subjectData, chunkSize, massDelta);
+				// Account for rounding when converting the last of the reservoir back from MB.
+				if (usesSampleReservoir && massDelta >= remainingSampleMass * (1.0 - 1e-12))
+					massDelta = remainingSampleMass;
+
+				if (!drive.Record_sample(subjectData, chunkSize, massDelta))
+				{
+					mainIssue = Local.Module_Experiment_issue11;//"no storage space"
+					return 0.0;
+				}
+
+				if (usesSampleReservoir)
+					remainingSampleMass -= massDelta;
 			}
 
 			// consume resources
 			ec.Consume(prefab.ec_rate * elapsed_s, ResourceBroker.Experiment);
 			foreach (ObjectPair<string, double> p in resourceDefs)
 				resources.Consume(v, p.Key, p.Value * elapsed_s, ResourceBroker.Experiment);
-
-			if (!prefab.sample_collecting)
-			{
-				remainingSampleMass -= massDelta;
-				remainingSampleMass = Math.Max(remainingSampleMass, 0.0);
-			}
 
 			return prodFactor;
 		}
