@@ -17,7 +17,7 @@ namespace KERBALISM
 		[KSPField] public double data_rate = 0.001;               // sampling rate in MB/s
 		[KSPField] public double ec_rate = 0.0;                   // EC consumption rate per-second
 		[KSPField] public double sample_amount = 0.0;         // the amount of samples this unit is shipped with
-		[KSPField] public bool sample_collecting = false;     // if set to true, the experiment will generate mass out of nothing
+		[KSPField] public bool sample_collecting = false;     // if set to true, the experiment will generate mass out of nothing (ex: for surface samples)
 		[KSPField] public bool allow_shrouded = true;         // true if data can be transmitted
 		[KSPField] public bool require_jettison = false;      // true if local ModuleJettison fairings must be gone before starting
 		[KSPField] public string requires = string.Empty;     // additional requirements that must be met
@@ -1338,6 +1338,7 @@ namespace KERBALISM
 #endif
 				return 0;
 			}
+			// the collected sample mass is given to the hard drive so mass is conserved
 			return (float)remainingSampleMass;
 		}
 		public ModifierChangeWhen GetModuleMassChangeWhen() { return ModifierChangeWhen.CONSTANTLY; }
