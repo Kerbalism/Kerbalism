@@ -388,26 +388,23 @@ namespace KERBALISM
 		// show a message with some hint on time to next failure
 		public void Inspect()
 		{
-			Vessel v = FlightGlobals.ActiveVessel;
-			if (v == null) return;
+			if (FlightGlobals.ActiveVessel == null) return;
 
-			// Stock damage requires a stock repair. Leave the Kerbalism maintenance cycle untouched.
+			// get normalized time to failure
+			double now = Planetarium.GetUniversalTime();
+			double time_k = (now - last) / (next - last);
+			needMaintenance = mtbf > 0 && time_k > 0.35;
+			if (!needMaintenance) last_inspection = now;
+
+			vessel.KerbalismData().ResetReliabilityStatus();
+
+			// Stock damage takes priority only in the inspection message.
 			if (HasBrokenDeployable())
 			{
 				Message.Post(Lib.BuildString(Lib.Bold(localizedTitle), " ", Local.QualityManagement_needsrepair));
-				return;
 			}
-
-			// get normalized time to failure
-			double time_k = (Planetarium.GetUniversalTime() - last) / (next - last);
-			needMaintenance = mtbf > 0 && time_k > 0.35;
-
-			v.KerbalismData().ResetReliabilityStatus();
-
-			// notify user
-			if (!needMaintenance)
+			else if (!needMaintenance)
 			{
-				last_inspection = Planetarium.GetUniversalTime();
 				Message.Post(Lib.TextVariant(
 					Local.Reliability_MessagePost1,//"It is practically new"
 					Local.Reliability_MessagePost2,//"It is in good shape"
