@@ -76,18 +76,21 @@ namespace KERBALISM
 		public static void Update(Vessel v, VesselData vd, ResourceInfo ec, double elapsed_s)
 		{
 			// do nothing if science system is disabled
-			if (!Features.Science) return;
+			if (!Features.Science || elapsed_s <= 0.0) return;
 
 			// consume ec for transmitters
+			vd.ScienceElapsedSeconds += elapsed_s;
+			vd.TransmitRate = 0.0;
+			vd.TransmitPower = vd.Connection.ec_idle;
+			foreach (File previous in vd.filesTransmitted)
+				previous.ResetTransmission();
+			vd.filesTransmitted.Clear();
 			ec.Consume(vd.Connection.ec_idle * elapsed_s, ResourceBroker.CommsIdle);
 
 			// avoid corner-case when RnD isn't live during scene changes
 			// - this avoid losing science if the buffer reach threshold during a scene change
 			if (HighLogic.CurrentGame.Mode != Game.Modes.SANDBOX && ResearchAndDevelopment.Instance == null)
 				return;
-
-			// clear list of files transmitted
-			vd.filesTransmitted.Clear();
 
 			// check connection
 			if (!vd.CommHandler.IsReady
@@ -96,17 +99,13 @@ namespace KERBALISM
 				|| !vd.deviceTransmit
 				|| ec.Amount < vd.Connection.ec_idle * elapsed_s)
 			{
-				// reset all files transmit rate
-				foreach (Drive drive in Drive.GetDrives(vd, true))
-					foreach (File f in drive.files.Values)
-						f.transmitRate = 0.0;
-
 				// do nothing else
 				return;
 			}
 			
 			double totalTransmitCapacity = vd.Connection.rate * elapsed_s;
 			double remainingTransmitCapacity = totalTransmitCapacity;
+			double transmittedTotal = 0.0;
 
 			GetFilesToTransmit(v, vd);
 
@@ -137,6 +136,7 @@ namespace KERBALISM
 
 				// consume transmit capacity
 				remainingTransmitCapacity -= transmitted;
+				transmittedTotal += transmitted;
 
 				// get science value
 				double xmitScienceValue = transmitted * xmitFile.sciencePerMB;
@@ -148,18 +148,8 @@ namespace KERBALISM
 				xmitFile.file.subjectData.RemoveScienceCollectedInFlight(xmitScienceValue);
 
 				// save transmit rate for the file, and add it to the VesselData list of files being transmitted
-				if (xmitFile.isInWarpCache && xmitFile.realDriveFile != null)
-				{
-					xmitFile.realDriveFile.transmitRate += transmitted / elapsed_s;
-					vd.filesTransmitted.Add(xmitFile.realDriveFile);
-				}
-				else
-				{
-					if (xmitFile.file.transmitRate == 0.0)
-						vd.filesTransmitted.Add(xmitFile.file);
-
-					xmitFile.file.transmitRate += transmitted / elapsed_s;
-				}
+				File displayFile = xmitFile.realDriveFile ?? xmitFile.file;
+				displayFile.RecordTransmission(vd, transmitted / elapsed_s, xmitFile.isInWarpCache);
 
 				if (xmitScienceValue > 0.0)
 				{
@@ -171,8 +161,10 @@ namespace KERBALISM
 			Profiler.EndSample();
 
 			// consume EC cost for transmission (ec_idle is consumed above)
-			double transmittedTotal = totalTransmitCapacity - remainingTransmitCapacity;
 			double transmissionCost = vd.CommHandler.GetTransmissionCost(transmittedTotal, elapsed_s);
+			vd.DataTransmitted += transmittedTotal;
+			vd.TransmitRate = transmittedTotal / elapsed_s;
+			vd.TransmitPower += transmissionCost;
 			ec.Consume(transmissionCost * elapsed_s, ResourceBroker.CommsXmit);
 		}
 
@@ -188,9 +180,6 @@ namespace KERBALISM
 			{
 				foreach (File f in drive.files.Values)
 				{
-					// always reset transmit rate
-					f.transmitRate = 0.0;
-
 					// delete empty files that aren't being transmitted
 					// note : this won't work in case the same subject is split over multiple files (on different drives)
 					if (f.size <= 0.0

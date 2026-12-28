@@ -121,6 +121,9 @@ namespace KERBALISM.Planner
 		///<summary> Run simulators and update the planner UI sub-panels </summary>
 		internal static void Update()
 		{
+			// The toolbar and a detached planner can be visible together.
+			if (lastUpdateFrame == Time.frameCount) return;
+			lastUpdateFrame = Time.frameCount;
 			// Use the cached editor manifest. CrewAssignmentDialog.GetManifest() is extremely
 			// expensive since KSP 1.11 and was forcing PAW rebuilds every frame while Planner is open.
 			VesselCrewManifest manifest = Lib.EditorShipManifest;
@@ -232,12 +235,10 @@ namespace KERBALISM.Planner
 				if (Lib.IsClicked())
 				{
 					CycleBody(+1);
-					enforceUpdate = true;
 				}
 				else if (Lib.IsClicked(1))
 				{
 					CycleBody(-1);
-					enforceUpdate = true;
 				}
 
 				// sunlight selector
@@ -248,14 +249,14 @@ namespace KERBALISM.Planner
 					case SunlightState.Shadow: GUILayout.Label(new GUIContent(Textures.sun_black, Local.Planner_Shadow), icon_style); break;//"In shadow"
 				}
 				if (Lib.IsClicked())
-				{ sunlight = (SunlightState)(((int)sunlight + 1) % Enum.GetValues(typeof(SunlightState)).Length); enforceUpdate = true; }
+					CycleSunlight();
 
 				// situation selector
 				GUILayout.Label(new GUIContent(SituationLabel(situation_index), Local.Planner_Targetsituation), rightmenu_style);//"Target situation"
 				if (Lib.IsClicked())
-				{ CycleSituation(+1); enforceUpdate = true; }
+					CycleSituation(+1);
 				else if (Lib.IsClicked(1))
-				{ CycleSituation(-1); enforceUpdate = true; }
+					CycleSituation(-1);
 
 				// end header
 				GUILayout.EndHorizontal();
@@ -331,9 +332,9 @@ namespace KERBALISM.Planner
 			{
 				string orbit_str = (orbital_altitude_m / 1000.0).ToString("F0") + " km";
 				p.AddContent(Local.Planner_vesselorbitalt, orbit_str, Local.Planner_vesselorbitalt_desc,
-					() => { StepOrbitalAltitude(+1); enforceUpdate = true; },
+					() => StepOrbitalAltitude(+1),
 					null,
-					() => { StepOrbitalAltitude(-1); enforceUpdate = true; });
+					() => StepOrbitalAltitude(-1));
 			}
 		}
 
@@ -342,7 +343,13 @@ namespace KERBALISM.Planner
 			return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 		}
 
-		private static void CycleBody(int direction)
+		internal static void CycleSunlight(int direction = 1)
+		{
+			sunlight = (SunlightState)(((int)sunlight + direction + 3) % 3);
+			enforceUpdate = true;
+		}
+
+		internal static void CycleBody(int direction)
 		{
 			int count = sorted_body_indices.Count;
 			if (count <= 0)
@@ -354,6 +361,7 @@ namespace KERBALISM.Planner
 			sorted_index = ((sorted_index + direction) % count + count) % count;
 			body_index = sorted_body_indices[sorted_index];
 			ApplyBodyOrbitDefaults(FlightGlobals.Bodies[body_index]);
+			enforceUpdate = true;
 		}
 
 		private static string SituationLabel(int index)
@@ -365,7 +373,7 @@ namespace KERBALISM.Planner
 			return Local.Planner_Custom;
 		}
 
-		private static void CycleSituation(int direction)
+		internal static void CycleSituation(int direction)
 		{
 			// Cycle only among altitude presets; Custom is entered by editing orbital altitude
 			int preset_count = altitude_mults.Length;
@@ -374,6 +382,7 @@ namespace KERBALISM.Planner
 			else
 				situation_index = ((situation_index + direction) % preset_count + preset_count) % preset_count;
 			ApplySituationAltitudePreset();
+			enforceUpdate = true;
 		}
 
 		private static double PresetAltitude(CelestialBody body, int preset_index)
@@ -421,7 +430,7 @@ namespace KERBALISM.Planner
 			SyncSituationIndexFromAltitude();
 		}
 
-		private static void StepOrbitalAltitude(int direction)
+		internal static void StepOrbitalAltitude(int direction)
 		{
 			CelestialBody body = FlightGlobals.Bodies[body_index];
 			if (body.isStar)
@@ -431,6 +440,7 @@ namespace KERBALISM.Planner
 			double max_alt = Math.Max(0.0, body.sphereOfInfluence - body.Radius);
 			orbital_altitude_m = Lib.Clamp(orbital_altitude_m + direction * step_m, 0.0, max_alt);
 			SyncSituationIndexFromAltitude();
+			enforceUpdate = true;
 		}
 
 		///<summary> Add supply resource sub-panel, including tooltips </summary>
@@ -557,17 +567,8 @@ namespace KERBALISM.Planner
 			p.AddContent(Local.Comfort_spin, value, tooltip);
 		}
 
-		///<summary> Add radiation sub-panel, including tooltips </summary>
-		private static void AddSubPanelRadiation(Panel p)
+		private static string RadiationLifeExpectancy(Rule rule)
 		{
-			// get first radiation rule
-			// - guaranteed to exist, as this panel is not rendered if it doesn't
-			// - even without crew, it is safe to evaluate the modifiers that use it
-			Rule rule = Profile.rules.Find(k => k.modifiers.Contains("radiation"));
-
-			// detect if it use shielding
-			bool use_shielding = rule.modifiers.Contains("shielding");
-
 			// calculate various radiation levels
 			double[] levels = new[]
 			{
@@ -595,7 +596,7 @@ namespace KERBALISM.Planner
 
 			// generate tooltip
 			RadiationModel mf = Radiation.Info(env_analyzer.body).model;
-			string tooltip = Lib.BuildString
+			return Lib.BuildString
 			(
 				"<align=left />",
 				String.Format("{0,-20}\t<b>{1}</b>\n", Local.Planner_surface, Lib.HumanReadableDuration(estimates[0])),//"surface"
@@ -606,8 +607,13 @@ namespace KERBALISM.Planner
 				String.Format("{0,-20}\t<b>{1}</b>\n", Local.Planner_interstellar, Lib.HumanReadableDuration(estimates[5])),//"interstellar"
 				String.Format("{0,-20}\t<b>{1}</b>", Local.Planner_storm, Lib.HumanReadableDuration(estimates[6]))//"storm"
 			);
+		}
 
-			// render the panel
+		///<summary> Probes still need radiation levels, but have no crew exposure to estimate. </summary>
+		private static void AddSubPanelRadiation(Panel p, bool includeCrew = true)
+		{
+			Rule rule = Profile.rules.Find(k => k.modifiers.Contains("radiation"));
+			string tooltip = includeCrew ? RadiationLifeExpectancy(rule) : string.Empty;
 			p.AddSection(Local.Planner_RADIATION, string.Empty,//"RADIATION"
 				() => { p.Prev(ref special_index, panel_special.Count); enforceUpdate = true; },
 				() => { p.Next(ref special_index, panel_special.Count); enforceUpdate = true; });
@@ -617,7 +623,8 @@ namespace KERBALISM.Planner
 				p.AddContent(Local.Planner_emission, Lib.HumanReadableRadiation(vessel_analyzer.emitted), tooltip);//"emission"
 			else
 				p.AddContent(Local.Planner_activeshielding, Lib.HumanReadableRadiation(-vessel_analyzer.emitted), tooltip);//"active shielding"
-			p.AddContent(Local.Planner_shielding, rule.modifiers.Contains("shielding") ? Lib.HumanReadableShieldingLevel(vessel_analyzer.shielding) : "N/A", tooltip);//"shielding"
+			if (includeCrew)
+				p.AddContent(Local.Planner_shielding, rule.modifiers.Contains("shielding") ? Lib.HumanReadableShieldingLevel(vessel_analyzer.shielding) : Local.Generic_notapplicable, tooltip);
 		}
 
 		///<summary> Add reliability sub-panel, including tooltips </summary>
@@ -738,7 +745,7 @@ namespace KERBALISM.Planner
 
 #region FIELDS_PROPERTIES
 		// altitude presets; Custom is used when orbital altitude does not match any preset
-		private static readonly string[] preset_situations = { "Landed", "Low Orbit", "Orbit", "High Orbit" };
+		private static readonly string[] preset_situations = { Local.Situation_Landed, Local.Management_OrbitLow, Local.Management_Orbit, Local.Management_OrbitHigh };
 		private static readonly double[] altitude_mults = { 0.0, 0.33, 1.0, 3.0 };
 		private const int custom_situation_index = 4;
 
@@ -753,6 +760,23 @@ namespace KERBALISM.Planner
 		private static ResourceSimulator resource_sim = new ResourceSimulator();
 		private static EnvironmentAnalyzer env_analyzer = new EnvironmentAnalyzer();
 		private static VesselAnalyzer vessel_analyzer = new VesselAnalyzer();
+		internal static EnvironmentAnalyzer Environment => env_analyzer;
+		internal static VesselAnalyzer Ship => vessel_analyzer;
+		internal static IEnumerable<SimulatedResource> Resources => resource_sim.Resources;
+		internal static string CurrentSituation => SituationLabel(situation_index);
+
+		/// <summary>Expose all relevant K3 analyses at once without changing the classic planner's page indices.</summary>
+		internal static void Details(Panel target)
+		{
+			AddSubPanelEC(target);
+			foreach (string resource in panel_resource) AddSubPanelResource(target, resource);
+			bool hasSeats = vessel_analyzer.crew_capacity > 0;
+			if (hasSeats && panel_special.Contains("qol")) AddSubPanelStress(target);
+			if (panel_special.Contains("radiation")) AddSubPanelRadiation(target, hasSeats);
+			if (panel_special.Contains("reliability")) AddSubPanelReliability(target);
+			if (hasSeats && panel_environment.Contains("habitat")) AddSubPanelHabitat(target);
+			AddSubPanelEnvironment(target);
+		}
 
 		// panel arrays
 		private static List<string> supplies = new List<string>();
@@ -778,6 +802,7 @@ namespace KERBALISM.Planner
 		private static Panel panel = new Panel();
 		private static bool enforceUpdate = false;
 		private static int update_counter = 0;
+		private static int lastUpdateFrame = -1;
 #endregion
 	}
 

@@ -10,6 +10,27 @@ namespace KERBALISM
 	{
 		private static readonly CrewSpecs engineer_cs = new CrewSpecs("Engineer@0");
 
+		// One recipe can run in several passes as other recipes release inputs or storage.
+		// Observe actual execution without estimating it from the vessel-wide resource delta.
+		internal sealed class Telemetry
+		{
+			internal int LimitPercent = 100;
+			internal double NominalFactor = double.NaN;
+			internal double ExecutedFactor;
+			internal readonly Action<double> OnExecuted;
+			private double requestedFactor;
+
+			internal Telemetry() { OnExecuted = fraction => ExecutedFactor += requestedFactor * fraction; }
+
+			internal double BeginStep(double nominal)
+			{
+				NominalFactor = nominal;
+				ExecutedFactor = 0;
+				requestedFactor = nominal * (LimitPercent / 100.0);
+				return requestedFactor;
+			}
+		}
+
 		public Process(ConfigNode node)
 		{
 			name = Lib.ConfigValue(node, "name", string.Empty);
@@ -101,10 +122,13 @@ namespace KERBALISM
 
 		private void ExecuteRecipe(double k, VesselData vd, VesselResources resources, double elapsed_s)
 		{
+			if (vd.ProcessStates.TryGetValue(this, out Telemetry state))
+				k = state.BeginStep(k);
 			// only execute processes if necessary
 			if (Math.Abs(k) < double.Epsilon) return;
 
 			ResourceRecipe recipe = resources.AddRecipe(broker);
+			if (state != null) recipe.AddExecutionCallback(state.OnExecuted);
 
 			if (!vd.dumpValves.TryGetValue(this, out DumpSpecs.ActiveValve dumpValve))
 			{

@@ -153,7 +153,7 @@ namespace KERBALISM
 			return string.Empty;
 		}
 
-		private static double HabitatRadiation(VesselData vd)
+		internal static double HabitatRadiation(VesselData vd)
 		{
 			return (1.0 - vd.Shielding) * vd.EnvHabitatRadiation;
 		}

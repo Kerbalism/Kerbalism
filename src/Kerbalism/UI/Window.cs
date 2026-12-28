@@ -34,7 +34,24 @@ namespace KERBALISM
 
 		public void Open(Action<Panel> refresh)
 		{
+			Open(refresh, false);
+		}
+
+		internal void Open(Action<Panel> refresh, bool useManagement)
+		{
+			if (management != null && !useManagement) Close();
 			this.refresh = refresh;
+			if (useManagement && management == null)
+			{
+				ReleaseLocks();
+				management = new ManagementPanelWindow(win_rect, () =>
+				{
+					management = null;
+					this.refresh = null;
+					panel = null;
+				});
+			}
+			ResetScroll();
 		}
 
 		public bool IsCurrentRefreshTarget(Action<Panel> refresh)
@@ -42,20 +59,33 @@ namespace KERBALISM
 			return this.refresh != null && this.refresh.Target == refresh.Target && this.refresh.Method == refresh.Method;
 		}
 
+		internal bool UsesManagement => management != null;
+
+		internal void SwitchRenderer(bool useManagement)
+		{
+			if (refresh != null && useManagement != UsesManagement) Open(refresh, useManagement);
+		}
+
 		public void Close()
 		{
-			// clear input locks
-			InputLockManager.RemoveControlLock("KerbalismWindowLock");
-			InputLockManager.RemoveControlLock("KerbalismMainGUILock");
-
+			management?.Close();
+			ReleaseLocks();
 			refresh = null;
 			panel = null;
+		}
+
+		private void ReleaseLocks()
+		{
+			if (!clickThroughLocked) return;
+			InputLockManager.RemoveControlLock("KerbalismWindowLock");
+			clickThroughLocked = false;
 		}
 
 		public void Update()
 		{
 			if (refresh != null)
 			{
+				if (management != null && !management.NeedsRefresh(ref win_rect)) return;
 				// initialize or clear panel
 				if (panel == null) panel = new Panel();
 				else panel.Clear();
@@ -64,17 +94,15 @@ namespace KERBALISM
 				refresh(panel);
 
 				// if panel is empty, close the window
-				if (panel.Empty())
-				{
-					Close();
-				}
+				if (panel == null || panel.Empty()) Close();
+				else management?.Draw(panel, ref win_rect);
 			}
 		}
 
 		public void On_gui()
 		{
 			// window is considered closed if panel is null
-			if (panel == null) return;
+			if (panel == null || management != null) return;
 
 			// adapt window size to panel
 			// - clamp to screen height
@@ -185,6 +213,7 @@ namespace KERBALISM
 
 		public void ResetScroll()
 		{
+			management?.ResetScroll();
 			scroll_pos = Vector2.zero;
 		}
 
@@ -227,6 +256,7 @@ namespace KERBALISM
 
 		// panel
 		private Panel panel;
+		private ManagementPanelWindow management;
 
 		// refresh function
 		private Action<Panel> refresh;

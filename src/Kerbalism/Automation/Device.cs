@@ -43,6 +43,10 @@ namespace KERBALISM
 		private uint id = uint.MaxValue; // lets just hope nothing will ever have that id
 
 		public string DeviceType { get; private set; }
+		internal virtual string ModuleType => DeviceType;
+		internal virtual ProcessController Controller => null;
+		internal virtual double ControllerCapacity => 0.0;
+		internal virtual bool ControllerEnabled => false;
 
 		// return device name, must be static and unique in case several modules of the same type are on the part
 		public abstract string Name { get; }
@@ -86,6 +90,8 @@ namespace KERBALISM
 		}
 
 		public override string PartName => module.part.partInfo.title;
+		internal override string ModuleType => module.moduleName;
+		internal override ProcessController Controller => module as ProcessController;
 		public override string Name => module is IModuleInfo ? ((IModuleInfo)module).GetModuleTitle() : module.GUIName;
 		public override uint PartId => module.part.flightID;
 	}
@@ -104,6 +110,8 @@ namespace KERBALISM
 		}
 
 		public override string PartName => prefab.part.partInfo.title;
+		internal override string ModuleType => protoModule.moduleName;
+		internal override ProcessController Controller => prefab as ProcessController;
 		public override string Name => prefab is IModuleInfo ? ((IModuleInfo)prefab).GetModuleTitle() : prefab.GUIName;
 		public override uint PartId => protoPart.flightID;
 	}

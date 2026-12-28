@@ -2,4 +2,8 @@ Hearthbeat icon by Freepik from www.flaticon.com
 
 Icons prefixed with icons8* are from the website "icons8.com" and are licensed under Creative Commons Attribution-NoDerivs 3.0 Unported
 
+The management status icons (battery, belt, box, escape, flying, heart, landed, orbit,
+pin, plasma, radioactive, reliability, signal*, storm, suborbit, sun, sunStriked
+and azSorting) are also from Icons8 (https://icons8.com).
+
 All the other icons are released under the CC0 1.0 Universal by various authors.

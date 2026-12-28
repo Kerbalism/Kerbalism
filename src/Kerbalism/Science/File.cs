@@ -14,6 +14,37 @@ namespace KERBALISM
 		public SubjectData subjectData;
 
 		public double transmitRate = 0.0;
+		internal double StreamedRate { get; private set; } // portion sent directly from the experiment buffer
+		private VesselData transmitter;
+
+		internal void ResetTransmission()
+		{
+			transmitter = null;
+			transmitRate = 0.0;
+			StreamedRate = 0.0;
+		}
+
+		internal void RecordTransmission(VesselData vessel, double rate, bool streamed)
+		{
+			if (transmitter != vessel)
+			{
+				// A drive can change vessels between two background updates when docking.
+				transmitter?.filesTransmitted.Remove(this);
+				ResetTransmission();
+				transmitter = vessel;
+				vessel.filesTransmitted.Add(this);
+			}
+			transmitRate += rate;
+			if (streamed) StreamedRate += rate;
+		}
+
+		// A drive transfer keeps the original result, including an intentionally empty result.
+		internal File(File source)
+		{
+			subjectData = source.subjectData;
+			useStockCrediting = source.useStockCrediting;
+			resultText = source.resultText;
+		}
 
 		public File(SubjectData subjectData, double size = 0.0, bool useStockCrediting = false, string resultText = "")
 		{

@@ -25,6 +25,15 @@ namespace KERBALISM
 		/// <summary>flagged for analysis in a laboratory</summary>
 		public bool analyze;
 
+		// Start an empty transfer target without generating a new result or resetting the analysis flag.
+		internal Sample(Sample source)
+		{
+			subjectData = source.subjectData;
+			useStockCrediting = source.useStockCrediting;
+			resultText = source.resultText;
+			analyze = source.analyze;
+		}
+
 		/// <summary>
 		/// Creates a science sample with the specified size in Mb
 		/// </summary>

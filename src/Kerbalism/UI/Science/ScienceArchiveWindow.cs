@@ -79,6 +79,7 @@ namespace KERBALISM
 				TextAnchor.UpperLeft,
 				TextAnchor.UpperLeft,
 				280, -100);
+			ScienceWindowBounds.Fit(window);
 
 			KsmGuiHeader mainHeader = new KsmGuiHeader(window, Local.SCIENCEARCHIVE_title);//"SCIENCE ARCHIVE"
 			new KsmGuiIconButton(mainHeader, Textures.KsmGuiTexHeaderClose, () => Close());

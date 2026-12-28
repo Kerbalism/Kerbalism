@@ -279,7 +279,7 @@ namespace KERBALISM
 		[KSPEvent(guiActive = true, guiName = "_", active = true, groupName = "Science", groupDisplayName = "#KERBALISM_Group_Science")]//Science
 		public void ToggleUI()
 		{
-			UI.Open((Panel p) => p.Fileman(vessel));
+			UI.OpenData(vessel);
 		}
 
 		[KSPEvent(guiName = "#KERBALISM_HardDrive_TransferData", active = false, groupName = "Science", groupDisplayName = "#KERBALISM_Group_Science")]//Science
@@ -400,7 +400,7 @@ namespace KERBALISM
 
 		public void ReviewData()
 		{
-			UI.Open((p) => p.Fileman(vessel));
+			UI.OpenData(vessel);
 		}
 
 		public void ReviewDataItem(ScienceData data)

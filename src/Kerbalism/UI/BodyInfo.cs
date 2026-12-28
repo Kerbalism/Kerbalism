@@ -97,7 +97,7 @@ namespace KERBALISM
 			p.AddContent("<i>" + Local.BodyInfo_BodyInfoToggleHelp.Format("<b>B</b>") + "</i>");//"Press <<1>> to open this window again"
 
 			// set metadata
-			p.Title(Lib.BuildString(Lib.Ellipsis(body.bodyName, Styles.ScaleStringLength(24)), " ", Lib.Color(Local.BodyInfo_title, Lib.Kolor.LightGrey)));//"BODY INFO"
+			p.Title(Lib.BuildString(Lib.Ellipsis(Lib.BodyDisplayName(body), Styles.ScaleStringLength(24)), " ", Lib.Color(Local.BodyInfo_title, Lib.Kolor.LightGrey)));//"BODY INFO"
 		}
 
 		private static void RadiationLevels(CelestialBody body, out string inner, out string outer, out string pause, out double activity, out double cycle)
@@ -120,7 +120,7 @@ namespace KERBALISM
 				outer = Local.BodyInfo_unknown;//"unknown"
 
 			if (rb.pause_visible)
-				pause = rb.model.has_pause ? "∆" + Lib.HumanReadableRadiation(Math.Abs(rb.radiation_pause)) : Local.Generic_notapplicable;
+				pause = rb.model.has_pause ? "Δ" + Lib.HumanReadableRadiation(Math.Abs(rb.radiation_pause)) : Local.Generic_notapplicable;
 			else
 				pause = Local.BodyInfo_unknown;//"unknown"
 

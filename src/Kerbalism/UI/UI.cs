@@ -19,11 +19,15 @@ namespace KERBALISM
 
 		public static void Sync()
 		{
+			window.Close();
 			window.Position(DB.ui.win_left, DB.ui.win_top);
 		}
 
 		public static void Update(bool show_window)
 		{
+			// Release last frame's wheel lock before uGUI and IMGUI apply their hover locks.
+			GameSettings.AXIS_MOUSEWHEEL.primary.scale = 1.0f;
+			message.Update(show_window && launcher.UseManagement);
 			// if gui should be shown
 			if (show_window)
 			{
@@ -44,17 +48,12 @@ namespace KERBALISM
 				DB.ui.win_top = window.Top();
 			}
 
-			// re-enable camera mouse scrolling, as some of the on_gui functions can
-			// disable it on mouse-hover, but can't re-enable it again consistently
-			// (eg: you mouse-hover and then close the window with the cursor still inside it)
-			// - we are ignoring user preference on mouse wheel
-			GameSettings.AXIS_MOUSEWHEEL.primary.scale = 1.0f;
 		}
 
 		public static void On_gui(bool show_window)
 		{
 			// render subsystems
-			message.On_gui();
+			if (!launcher.UseManagement) message.On_gui();
 			if (show_window)
 			{
 				launcher.On_gui();
@@ -64,7 +63,15 @@ namespace KERBALISM
 
 		public static void Open(Action<Panel> refresh)
 		{
-			window.Open(refresh);
+			window.Open(refresh, launcher.UseManagement);
+		}
+
+		/// <summary>Use the same data view for the toolbar and both stock science review actions.</summary>
+		internal static void OpenData(Vessel vessel)
+		{
+			if (vessel == null) return;
+			if (!launcher.ShowVesselPage(vessel, ManagementWindow.Page.Data))
+				Open(p => p.Fileman(vessel));
 		}
 
 		static Message message;

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace KERBALISM
 {
 	// store and render a simple structured ui
-	public sealed class Panel
+	public sealed partial class Panel
 	{
 		public enum PanelType
 		{
@@ -92,6 +92,12 @@ namespace KERBALISM
 			sections.Add(p);
 		}
 
+		internal void AddFoldout(string title, string desc, bool expanded, Action click)
+		{
+			AddSection(title, desc, click: click);
+			sections[sections.Count - 1].expanded = expanded;
+		}
+
 		public void AddContent(string label, string value = "", string tooltip = "", Action click = null, Action hover = null, Action rightClick = null)
 		{
 			Entry e = new Entry
@@ -132,6 +138,8 @@ namespace KERBALISM
 				section.needsSort = section.sort;
 			}
 		}
+
+		internal const string SelectionMark = "✓";
 
 		///<summary> Adds an icon to the last added header or content (doesn't support sections) </summary>
 		public void AddRightIcon(Texture2D texture, string tooltip = "", Action click = null)
@@ -198,10 +206,7 @@ namespace KERBALISM
 				}
 
 				// entries
-				if(p.needsSort) {
-					p.needsSort = false;
-					p.entries.Sort((a, b) => string.Compare(a.label, b.label, StringComparison.Ordinal));
-				}
+				p.SortEntries();
 				foreach (Entry e in p.entries)
 				{
 					// Selectable rows use the same fixed-height container as normal
@@ -279,7 +284,9 @@ namespace KERBALISM
 				GUILayout.Label(Textures.left_arrow, Styles.left_icon);
 				if (Lib.IsClicked()) callbacks.Add(section.left);
 			}
-			GUILayout.Label(section.title, Styles.section_text);
+			string title = section.title;
+			if (section.expanded.HasValue) title += section.expanded.Value ? "  ▲" : "  ▼";
+			GUILayout.Label(title, Styles.section_text);
 			if (section.right != null)
 			{
 				GUILayout.Label(Textures.right_arrow, Styles.right_icon);
@@ -404,10 +411,18 @@ namespace KERBALISM
 			public Action left;
 			public Action right;
 			public Action click;
+			public bool? expanded;
 			public Boolean pin;
 			public Boolean sort;
 			public Boolean needsSort;
 			public List<Entry> entries;
+
+			public void SortEntries()
+			{
+				if (!needsSort) return;
+				needsSort = false;
+				entries.Sort((a, b) => string.Compare(a.label, b.label, StringComparison.Ordinal));
+			}
 		}
 
 		sealed class Entry

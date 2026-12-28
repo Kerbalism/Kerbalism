@@ -46,6 +46,13 @@ namespace KERBALISM
 			}
 		}
 
+		internal void Cycle(Device device)
+		{
+			if (!states.TryGetValue(device.Id, out bool enabled)) Set(device, true);
+			else if (enabled) Set(device, false);
+			else Set(device, null);
+		}
+
 		public void Execute(List<Device> devices)
 		{
 			foreach (var p in states)

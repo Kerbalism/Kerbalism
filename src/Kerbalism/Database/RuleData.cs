@@ -41,12 +41,30 @@ namespace KERBALISM
 			message = 0;
 			time_since = 0;
 			if (!lifetime) problem = 0.0;
+			RuleRate = double.NaN;
+			cureRate = 0.0;
 		}
 
 		public double problem;      // accumulator for the rule
 		public uint message;        // used to avoid sending messages multiple times
 		public double time_since;   // time since last execution, if interval > 0
 		public bool lifetime;       // is this a life time value or not
+		internal double RuleRate = double.NaN;
+		private double cureRate, stepSeconds;
+		internal double ChangePerSecond => double.IsNaN(RuleRate) && cureRate > 0.0 ? -cureRate : RuleRate - cureRate;
+
+		internal void BeginStep(double elapsed)
+		{
+			stepSeconds = elapsed;
+			cureRate = 0.0;
+		}
+
+		internal void ApplyCure(double amount)
+		{
+			double previous = problem;
+			problem = Math.Max(0.0, problem - amount);
+			if (stepSeconds > 0.0) cureRate += (previous - problem) / stepSeconds;
+		}
 
 		// None of the fields below are persisted.
 		// Cached Rule.BaseVariance() result. NaN means "not computed yet".

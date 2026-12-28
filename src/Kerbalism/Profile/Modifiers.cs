@@ -17,69 +17,73 @@ namespace KERBALISM
 		{
 			double k = 1.0;
 			foreach (string mod in modifiers)
+				k = Apply(v, vd, resources, mod, k);
+			return k;
+		}
+
+		internal static double Apply(Vessel v, VesselData vd, VesselResources resources, string mod, double k = 1.0)
+		{
+			switch (mod)
 			{
-				switch (mod)
-				{
-					case "zerog":
-						k *= vd.EnvZeroG ? 1.0 : 0.0;
-						break;
+				case "zerog":
+					k *= vd.EnvZeroG ? 1.0 : 0.0;
+					break;
 
-					case "landed":
-						k *= vd.EnvLanded ? 1.0 : 0.0;
-						break;
+				case "landed":
+					k *= vd.EnvLanded ? 1.0 : 0.0;
+					break;
 
-					case "breathable":
-						k *= vd.EnvBreathable ? 1.0 : 0.0;
-						break;
+				case "breathable":
+					k *= vd.EnvBreathable ? 1.0 : 0.0;
+					break;
 
-					case "non_breathable":
-						k *= vd.EnvBreathable ? 0.0 : 1.0;
-						break;
+				case "non_breathable":
+					k *= vd.EnvBreathable ? 0.0 : 1.0;
+					break;
 
-					case "temperature":
-						k *= vd.VesselSurvivalTempDiff;
-						break;
+				case "temperature":
+					k *= vd.VesselSurvivalTempDiff;
+					break;
 
-					case "radiation":
-						k *= vd.EnvHabitatRadiation;
-						break;
+				case "radiation":
+					k *= vd.EnvHabitatRadiation;
+					break;
 
-					case "shielding":
-						k *= 1.0 - vd.Shielding;
-						break;
+				case "shielding":
+					k *= 1.0 - vd.Shielding;
+					break;
 
-					case "volume":
-						k *= vd.Volume;
-						break;
+				case "volume":
+					k *= vd.Volume;
+					break;
 
-					case "surface":
-						k *= vd.Surface;
-						break;
+				case "surface":
+					k *= vd.Surface;
+					break;
 
-					case "living_space":
-						k /= vd.LivingSpace;
-						break;
+				case "living_space":
+					k /= vd.LivingSpace;
+					break;
 
-					case "comfort":
-						k /= vd.Comforts.factor;
-						break;
+				case "comfort":
+					k /= vd.Comforts.factor;
+					break;
 
-					case "pressure":
-						k *= vd.Pressure > Settings.PressureThreshold ? 1.0 : Settings.PressureFactor;
-						break;
+				case "pressure":
+					k *= vd.Pressure > Settings.PressureThreshold ? 1.0 : Settings.PressureFactor;
+					break;
 
-					case "poisoning":
-						k *= vd.Poisoning > Settings.PoisoningThreshold ? 1.0 : Settings.PoisoningFactor;
-						break;
+				case "poisoning":
+					k *= vd.Poisoning > Settings.PoisoningThreshold ? 1.0 : Settings.PoisoningFactor;
+					break;
 
-					case "per_capita":
-						k /= (double)Math.Max(vd.CrewCount, 1);
-						break;
+				case "per_capita":
+					k /= (double)Math.Max(vd.CrewCount, 1);
+					break;
 
-					default:
-						k *= ResourceAmountFactor(mod, v, resources);
-						break;
-				}
+				default:
+					k *= ResourceAmountFactor(mod, v, resources);
+					break;
 			}
 			return k;
 		}

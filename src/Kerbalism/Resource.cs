@@ -1294,8 +1294,7 @@ namespace KERBALISM
 
 				foreach(RuleData rd in curingRules)
 				{
-					rd.problem -= entry.quantity * worst_io / curingRules.Count;
-					rd.problem = Math.Max(rd.problem, 0);
+					rd.ApplyCure(entry.quantity * worst_io / curingRules.Count);
 				}
 			}
 

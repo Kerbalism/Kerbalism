@@ -92,6 +92,7 @@ namespace KERBALISM
 				// get kerbal property data from db
 				RuleData rd = kd.Rule(name);
 				rd.lifetime = lifetime_enabled && lifetime;
+				rd.BeginStep(elapsed_s);
 
 				// influence consumption by elapsed time
 				double step = elapsed_s;
@@ -154,6 +155,7 @@ namespace KERBALISM
 				// if continuous, or if one or more intervals elapsed
 				if (step > 0.0)
 				{
+					double previousProblem = rd.problem;
 					// degenerate:
 					// - if the environment modifier is not telling to reset (by being zero)
 					// - if this rule is resource-less, or if there was not enough resource in the vessel
@@ -170,6 +172,8 @@ namespace KERBALISM
 					{
 						rd.problem *= 1.0 / (1.0 + Math.Max(interval, 1.0) * step * 0.002);
 					}
+					// Interval rules retain their last observed rate between executions (including high warp).
+					rd.RuleRate = (rd.problem - previousProblem) / (interval > 0.0 ? step * interval : elapsed_s);
 				}
 
 				bool do_breakdown = false;
@@ -259,7 +263,7 @@ namespace KERBALISM
 
 
 		// return per-kerbal variance, in the range [1-variance,1+variance]
-		double Variance(ProtoCrewMember c, RuleData rd, double variance)
+		internal double Variance(ProtoCrewMember c, RuleData rd, double variance)
 		{
 			if (variance < Double.Epsilon)
 				return 1.0;
@@ -298,7 +302,7 @@ namespace KERBALISM
 
 
 		// experienced kerbals accumulate stress more slowly (breakdown rules only)
-		double ExperienceResistance(ProtoCrewMember c)
+		internal double ExperienceResistance(ProtoCrewMember c)
 		{
 			if (!breakdown)
 				return 1.0;

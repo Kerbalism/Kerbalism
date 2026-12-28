@@ -51,8 +51,13 @@ namespace KERBALISM
 			completedHeaderText.TopTransform.SetSizeDelta(100, 16);
 
 			KsmGuiVerticalScrollView scrollView = new KsmGuiVerticalScrollView(this);
-			scrollView.SetLayoutElement(true, true, 320, -1, -1, 250);
+			scrollView.SetLayoutElement(true, true, 320, -1, -1, ScienceWindowBounds.SubjectHeight);
 			scrollView.ContentGroup.padding = new RectOffset(0, 5, 5, 5);
+			if (parent is KsmGuiWindow popup)
+			{
+				SetLayoutElement(true, false, 320);
+				ScienceWindowBounds.Fit(popup, scrollView);
+			}
 
 			BodiesSituationsBiomesSubject subjects = GetSubjectsForExperiment(expInfo);
 			if (subjects != null)

@@ -133,18 +133,16 @@ namespace KERBALISM.KsmGui
 		public void Close()
 		{
 			if (OnClose != null) OnClose();
-			KsmGuiTooltipController.Instance.HideTooltip();
+			if (KsmGuiTooltipController.Instance != null) KsmGuiTooltipController.Instance.HideTooltip();
 
 			if (destroyOnClose)
+			{
+				GameEvents.onGameSceneLoadRequested.Remove(OnSceneChange);
 				TopObject.DestroyGameObject();
+			}
 			else
 				Enabled = false;
 		}
 
-		private void OnDestroy()
-		{
-			GameEvents.onGameSceneLoadRequested.Remove(OnSceneChange);
-			KsmGuiTooltipController.Instance.HideTooltip();
-		}
 	}
 }

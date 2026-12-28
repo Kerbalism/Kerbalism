@@ -1,3 +1,16 @@
+## Vessel management
+
+Click the Kerbalism vessel button in flight, at the Space Center or in the Tracking Station. Click a vessel name in the list to open its details. Click the same name again or the **×** in the details header to return to the list. In a detached window, **×** closes the entire window.
+
+- **Filters** lets you search, sort, show hidden vessels and reset the type filters. Click a type icon to toggle that type.
+- Click the icon beside a vessel's name to pin it or see available actions. In the Tracking Station, tracking and termination use the stock controls and confirmation dialogs.
+- **Summary** shows the link, environment, crew and resources. Hover over a resource for its capacity and the sources of its rate. Select the signal reading for the connection path or a storage reading for the data manager.
+- **Control** groups repeated process controllers in manual mode. Expand a group to switch individual parts. The process limit and dump setting apply to the whole vessel. Use the arrows beside the device heading to edit scripts for individual devices.
+- **Data** shows the storage installed on the vessel. You can also open it from the science review action on a drive. Click a file or sample icon to select it, then click the highlighted import icon on a destination drive. A partial transfer leaves the remainder selected. Samples require crew or permission to transfer samples without crew. Dedicated drives do not participate in these transfers.
+- **More** opens telemetry, the radio link, failures, notification settings and the message log. Available pages depend on your profile and game settings.
+
+The title menu lets you detach a window, follow the active vessel in flight or switch to **Classic UI**. To return, click **Vessel management** at the top of the classic window. The save remembers this choice. A detached window can also remember its position and reopen in the same scene.
+
 ## Body info
 When in the tracking station or map view, press **B** to open the *body info window*. Here some information is shown about the body atmosphere and radiation environment, also the rendering of the radiation fields can be controlled here.
 
@@ -8,13 +21,17 @@ A planner is provided in the editors to help design around the mechanics introdu
 
 The calculations are done relative to a target body and situation, whether a star is visible or occluded and considering the number of crew currently assigned to the vessel (keep ALT pressed to consider the whole vessel crew capacity instead).
 
-Target body, situation and whether in shadow or not can be changed by clicking on the relative icon in the planner title bar.
+Open **Parameters** to adjust the target body, situation, altitude and sunlight. **Details** places the relevant analyses in a single scrollable view. Probes without seats skip stress, habitat and crew life expectancy estimates. Left-click the orbital altitude there to raise it or right-click to lower it.
+
+In the classic planner, use the icons in the title bar.
 
 Hover the mouse over an entry to show related tooltips with explanations and additional information.
 
 ![](../assets/gui/planner.png)
 
 ## Monitor
+The sections below describe the classic interface. The same telemetry, science, device and configuration tools are available from vessel management.
+
 The *vessel monitor* is available in the space center, the tracking station and in flight. It shows the state of your vessels and the Kerbals inside them.
 
 ![](../assets/gui/monitor.png)
