@@ -167,6 +167,7 @@ namespace KERBALISM
 					return Lib.BuildString
 					(
 						"<align=left />",
+						String.Format("{0,-14}\t<b>{1:F1} °C</b>\n", Local.Planner_temperature, vd.EnvTemperature - 273.15),
 						String.Format("{0,-14}\t<b>{1}</b>\n", Local.Sensor_solarflux, Lib.HumanReadableFlux(vd.EnvSolarFluxTotal)),//"solar flux"
 						String.Format("{0,-14}\t<b>{1}</b>\n", Local.Sensor_albedoflux, Lib.HumanReadableFlux(vd.EnvAlbedoFlux)),//"albedo flux"
 						String.Format("{0,-14}\t<b>{1}</b>", Local.Sensor_bodyflux, Lib.HumanReadableFlux(vd.EnvBodyFlux))//"body flux"
