@@ -44,6 +44,7 @@ namespace KERBALISM
 		string localizedTitle = string.Empty;                               // cached LocalizeTitle(title)
 		bool flightPawInitialized;
 		bool lastFlightPawBroken;
+		bool lastFlightPawDeployableBroken;
 		bool lastFlightPawCritical;
 		bool lastFlightPawMaintenance;
 		bool lastFlightPawRadiationWarning;
@@ -179,8 +180,9 @@ namespace KERBALISM
 
 		private void RefreshFlightPAW()
 		{
+			bool deployableBroken = !broken && HasBrokenDeployable();
 			bool radiationWarning = false;
-			if (!broken && rated_radiation > 0)
+			if (!broken && !deployableBroken && rated_radiation > 0)
 			{
 				double rated = quality ? rated_radiation * Settings.QualityScale : rated_radiation;
 				radiationWarning = rated < vessel.KerbalismData().EnvRadiation * 3600.0;
@@ -188,18 +190,23 @@ namespace KERBALISM
 
 			if (flightPawInitialized
 				&& lastFlightPawBroken == broken
+				&& lastFlightPawDeployableBroken == deployableBroken
 				&& lastFlightPawCritical == critical
 				&& lastFlightPawMaintenance == needMaintenance
 				&& lastFlightPawRadiationWarning == radiationWarning)
 				return;
 
-			string newStatus = broken
-				? critical
+			string newStatus;
+			if (broken)
+				newStatus = critical
 					? Lib.Color(Local.Reliability_criticalfailure, Lib.Kolor.Red)
-					: Lib.Color(Local.Reliability_malfunction, Lib.Kolor.Yellow)
-				: radiationWarning
-					? Lib.Color(Local.Reliability_takingradiationdamage, Lib.Kolor.Orange)
-					: Local.Generic_NOMINAL;
+					: Lib.Color(Local.Reliability_malfunction, Lib.Kolor.Yellow);
+			else if (deployableBroken)
+				newStatus = Lib.Color(Local.Generic_BROKEN, Lib.Kolor.Red);
+			else if (radiationWarning)
+				newStatus = Lib.Color(Local.Reliability_takingradiationdamage, Lib.Kolor.Orange);
+			else
+				newStatus = Local.Generic_NOMINAL;
 			Lib.SetPAWValue(ref Status, newStatus);
 
 			bool inspectActive = !broken && !needMaintenance;
@@ -214,6 +221,7 @@ namespace KERBALISM
 
 			flightPawInitialized = true;
 			lastFlightPawBroken = broken;
+			lastFlightPawDeployableBroken = deployableBroken;
 			lastFlightPawCritical = critical;
 			lastFlightPawMaintenance = needMaintenance;
 			lastFlightPawRadiationWarning = radiationWarning;
@@ -350,23 +358,53 @@ namespace KERBALISM
 			if (Lib.IsEditor()) GameEvents.onEditorShipModified.Fire(EditorLogic.fetch.ship);
 		}
 
+		/// <summary>Read live stock damage for this component without treating it as a Kerbalism failure.</summary>
+		private bool HasBrokenDeployable()
+		{
+			if (modules == null) return false;
+
+			bool IsBroken(PartModule target) => target is ModuleDeployablePart deployable
+				&& deployable.deployState == ModuleDeployablePart.DeployState.BROKEN;
+
+			foreach (PartModule module in modules)
+			{
+				if (IsBroken(module)) return true;
+				if (module is SolarPanelFixer fixer && IsBroken(fixer.SolarPanel?.TargetModule)) return true;
+
+				// A transmitter can use multiple deploy modules on a part with unrelated deployables.
+				if (module is ModuleDataTransmitter transmitter && transmitter.DeployFxModuleIndices != null)
+				{
+					foreach (int index in transmitter.DeployFxModuleIndices)
+					{
+						if (index >= 0 && index < part.Modules.Count && IsBroken(part.Modules[index]))
+							return true;
+					}
+				}
+			}
+			return false;
+		}
+
 		[KSPEvent(guiActiveUnfocused = true, unfocusedRange = 3.5f, guiName = "_", active = false, groupName = "Reliability", groupDisplayName = "#KERBALISM_Group_Reliability")]//Reliability
 		// show a message with some hint on time to next failure
 		public void Inspect()
 		{
-			Vessel v = FlightGlobals.ActiveVessel;
-			if (v == null) return;
+			if (FlightGlobals.ActiveVessel == null) return;
 
 			// get normalized time to failure
-			double time_k = (Planetarium.GetUniversalTime() - last) / (next - last);
+			double now = Planetarium.GetUniversalTime();
+			double time_k = (now - last) / (next - last);
 			needMaintenance = mtbf > 0 && time_k > 0.35;
+			if (!needMaintenance) last_inspection = now;
 
-			v.KerbalismData().ResetReliabilityStatus();
+			vessel.KerbalismData().ResetReliabilityStatus();
 
-			// notify user
-			if (!needMaintenance)
+			// Stock damage takes priority only in the inspection message.
+			if (HasBrokenDeployable())
 			{
-				last_inspection = Planetarium.GetUniversalTime();
+				Message.Post(Lib.BuildString(Lib.Bold(localizedTitle), " ", Local.QualityManagement_needsrepair));
+			}
+			else if (!needMaintenance)
+			{
 				Message.Post(Lib.TextVariant(
 					Local.Reliability_MessagePost1,//"It is practically new"
 					Local.Reliability_MessagePost2,//"It is in good shape"
@@ -1092,11 +1130,13 @@ namespace KERBALISM
 					{
 						if (m.moduleName != "Reliability") continue;
 
-						PartModule module_prefab = Lib.ModulePrefab(part_prefab.Modules, m.moduleName, PD);
+						// Resolve the prefab first so disabled modules still advance the per-part index.
+						Reliability module_prefab = Lib.ModulePrefab(part_prefab.Modules, m.moduleName, PD) as Reliability;
 						if (!module_prefab) continue;
+						if (!Lib.Proto.GetBool(m, "isEnabled")) continue;
 
-						string r = Lib.Proto.GetString(m, "redundancy", string.Empty);
-						if (r == redundancy)
+						// The redundancy group isn't persisted in the snapshot.
+						if (module_prefab.redundancy == redundancy)
 						{
 							double last = Lib.Proto.GetDouble(m, "last");
 							double next = Lib.Proto.GetDouble(m, "next");
