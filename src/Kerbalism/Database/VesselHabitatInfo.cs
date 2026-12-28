@@ -172,7 +172,7 @@ namespace KERBALISM
 			double enaAtmoAmount = 0.0, enaAtmoCapacity = 0.0;
 			double enaWasteAmount = 0.0, enaWasteCapacity = 0.0;
 			double preAtmoAmount = 0.0, preAtmoCapacity = 0.0;
-			double npAtmoCapacity = 0.0;
+			double npAtmoCapacity = 0.0, npWasteAmount = 0.0;
 
 			// first loop : gather amounts / capacities
 			for (int i = habitatWrappers.Count; i-- > 0;)
@@ -185,6 +185,8 @@ namespace KERBALISM
 						if (hab.NonPressurizable)
 						{
 							npAtmoCapacity += hab.AtmoResource.MaxAmount;
+							// Count this CO2 for poisoning, but keep it out of pressure equalization.
+							npWasteAmount += hab.WasteAtmoResource?.Amount ?? 0.0;
 						}
 						else
 						{
@@ -287,7 +289,7 @@ namespace KERBALISM
 			HabTotalVolume = totAtmoCapacity / 1e3;
 			HabTotalSurface = vesselShieldingRes.Capacity;
 			HabNormalizedPressure = totAtmoCapacity > 0.0 ? enaAtmoAmount / totAtmoCapacity : 0.0;
-			HabPoisoning = HabTotalVolume > 0.0 ? enaWasteAmount / totAtmoCapacity : 0.0;
+			HabPoisoning = HabTotalVolume > 0.0 ? (enaWasteAmount + npWasteAmount) / totAtmoCapacity : 0.0;
 			HabShieldingFactor = Radiation.ShieldingEfficiency(vesselShieldingRes.Level);
 			CrewCount = Lib.CrewCount(vessel);
 			HabVolumePerCrew = HabTotalVolume / Math.Max(1, CrewCount);
