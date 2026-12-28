@@ -19,6 +19,7 @@ namespace KERBALISM
 
 		public static void Sync()
 		{
+			window.Close();
 			window.Position(DB.ui.win_left, DB.ui.win_top);
 		}
 
@@ -26,6 +27,7 @@ namespace KERBALISM
 		{
 			// Release last frame's wheel lock before uGUI and IMGUI apply their hover locks.
 			GameSettings.AXIS_MOUSEWHEEL.primary.scale = 1.0f;
+			message.Update(show_window && launcher.UseManagement);
 			// if gui should be shown
 			if (show_window)
 			{
@@ -51,7 +53,7 @@ namespace KERBALISM
 		public static void On_gui(bool show_window)
 		{
 			// render subsystems
-			message.On_gui();
+			if (!launcher.UseManagement) message.On_gui();
 			if (show_window)
 			{
 				launcher.On_gui();
@@ -61,7 +63,15 @@ namespace KERBALISM
 
 		public static void Open(Action<Panel> refresh)
 		{
-			window.Open(refresh);
+			window.Open(refresh, launcher.UseManagement);
+		}
+
+		/// <summary>Use the same data view for the toolbar and both stock science review actions.</summary>
+		internal static void OpenData(Vessel vessel)
+		{
+			if (vessel == null) return;
+			if (!launcher.ShowVesselPage(vessel, ManagementWindow.Page.Data))
+				Open(p => p.Fileman(vessel));
 		}
 
 		static Message message;

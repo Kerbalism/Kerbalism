@@ -624,6 +624,7 @@ namespace KERBALISM
 		// to be called as window refresh function
 		void Window_body(Panel p)
 		{
+			if (this == null || part == null) return;
 			// outside the editor
 			if (!Lib.IsEditor())
 			{
@@ -699,18 +700,13 @@ namespace KERBALISM
 			{
 				titleText = Lib.BuildString("<color=", titleColor, ">", titleText, "</color>");
 			}
-			if (canReconfigure)
-			{
-				titleText = Lib.BuildString(titleText, isExpanded ? "  ▲" : "  ▼");
-			}
-
 			int capturedSlot = selected_i;
 			// Keep the same non-pinned flow as the collapsed details view so Height()
 			// agrees with layout (avoids bottom-row flicker while dragging).
-			p.AddSection(
-				titleText,
-				isExpanded ? string.Empty : setupDesc,
-				click: canReconfigure ? (Action)(() => Toggle_expansion(capturedSlot)) : null);
+			if (canReconfigure)
+				p.AddFoldout(titleText, isExpanded ? string.Empty : setupDesc, isExpanded, () => Toggle_expansion(capturedSlot));
+			else
+				p.AddSection(titleText, setupDesc);
 
 			if (isExpanded)
 			{
@@ -734,7 +730,7 @@ namespace KERBALISM
 
 					p.AddSelectableContent(
 						optionTitle,
-						isCurrent ? "✓" : string.Empty,
+						isCurrent ? Panel.SelectionMark : string.Empty,
 						Localizer.Format(option.desc),
 						() => Select_setup(capturedSlot, capturedIndex));
 				}
@@ -859,10 +855,14 @@ namespace KERBALISM
 
 		void Select_setup(int slot, int setup_i)
 		{
+			if (this == null || part == null || slot < 0 || slot >= selected.Count || setup_i < 0 || setup_i >= unlocked.Count) return;
 			expanded_slots.Remove(slot);
 			UI.window.ResetScroll();
-			if (selected[slot] != unlocked[setup_i].name)
-				changes[slot] = setup_i;
+			if (selected[slot] == unlocked[setup_i].name) return;
+			// Only IMGUI needs to defer part changes until its layout/repaint pair is complete.
+			if (!UI.window.UsesManagement) { changes[slot] = setup_i; return; }
+			selected[slot] = unlocked[setup_i].name;
+			DoConfigure();
 		}
 
 		// access setups

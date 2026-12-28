@@ -113,6 +113,8 @@ namespace KERBALISM
 
 		void SaveHabitatData()
 		{
+			// Profiles without Habitat modules never create a part volume cache.
+			if (Habitat.habitatDatabase == null) return;
 			ConfigNode fakeNode = new ConfigNode();
 
 			foreach (KeyValuePair<string, Lib.PartVolumeAndSurfaceInfo> habInfo in Habitat.habitatDatabase)

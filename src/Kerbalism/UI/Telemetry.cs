@@ -41,7 +41,7 @@ namespace KERBALISM
 			// draw the content
 			Render_crew(p, crew);
 			if (Features.Science) Render_science(p, v, vd);
-			Render_greenhouse(p, vd);
+			p.AddGreenhouses(vd);
 			Render_supplies(p, v, vd, resources);
 			Render_habitat(p, v, vd);
 			Render_environment(p, v, vd);
@@ -285,7 +285,7 @@ namespace KERBALISM
 			}
 		}
 
-		static void Render_greenhouse(Panel p, VesselData vd)
+		internal static void AddGreenhouses(this Panel p, VesselData vd)
 		{
 			// do nothing without greenhouses
 			if (vd.Greenhouses.Count == 0) return;

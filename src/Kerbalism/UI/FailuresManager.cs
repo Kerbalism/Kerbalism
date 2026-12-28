@@ -57,6 +57,7 @@ namespace KERBALISM
 			// no devices case
 			if (deviceCount == 0)
 			{
+				p.AddSection(Local.QualityManagement_title);
 				p.AddContent("<i>"+Local.QualityManagement_noqualityinfo +"</i>");//no quality info
 			}
 		}

@@ -52,11 +52,12 @@ namespace KERBALISM
 		}
 
 
-		// called every frame
-		public void On_gui()
+		private ManagementNotification notification;
+
+		private Entry Current()
 		{
 			// if queue is empty, do nothing
-			if (entries.Count == 0) return;
+			if (entries.Count == 0) return null;
 
 			// get current time
 			float time = Time.realtimeSinceStartup;
@@ -68,7 +69,26 @@ namespace KERBALISM
 			if (e.first_seen <= float.Epsilon) e.first_seen = time;
 
 			// if visualized for too long, remove from the queue and skip this update
-			if (e.first_seen + PreferencesMessages.Instance.messageLength < time) { entries.Dequeue(); return; }
+			if (e.first_seen + PreferencesMessages.Instance.messageLength < time) { entries.Dequeue(); return null; }
+			return e;
+		}
+
+		internal void Update(bool useManagement)
+		{
+			Entry entry = useManagement ? Current() : null;
+			if (entry == null || string.IsNullOrEmpty(entry.msg))
+			{
+				if (notification?.TopObject != null && notification.Enabled) notification.Enabled = false;
+				return;
+			}
+			if (notification?.TopObject == null) notification = new ManagementNotification();
+			notification.Show(entry.msg);
+		}
+
+		public void On_gui()
+		{
+			Entry e = Current();
+			if (e == null) return;
 
 			// calculate content size
 			GUIContent content = new GUIContent(e.msg);
@@ -126,7 +146,7 @@ namespace KERBALISM
 			else Post(Lib.BuildString(text, "\n<i>", subtext, "</i>"));
 			all_logs.Add(new MessageObject
 			{
-				msg = Lib.BuildString(text, "\n<i>", subtext, "</i>"),
+				msg = subtext.Length == 0 ? text : Lib.BuildString(text, "\n<i>", subtext, "</i>"),
 			});
 			TruncateLogs();
 		}
@@ -152,17 +172,12 @@ namespace KERBALISM
 			all_logs.Add(new MessageObject
 			{
 				title = title,
-				msg = Lib.BuildString(text, "\n<i>", subtext, "</i>"),
+				msg = subtext.Length == 0 ? text : Lib.BuildString(text, "\n<i>", subtext, "</i>"),
 			});
 			TruncateLogs();
 		}
 
-		// This is a bad workaround for the poor performance we have in the log window,
-		// which instantiates all GUI elements for every log message for every frame.
-		// Especially when viewing longer logs this can lead to a serious performance
-		// impact, so we keep the log length short.
-		// A good solution would have to re-implement the log using the new UI classes,
-		// and while doing that also fix the broken layouting we get with long messages.
+		// The classic and retained views share a bounded history, including when the mode changes.
 		private static void TruncateLogs()
 		{
 			while(all_logs.Count > 25)

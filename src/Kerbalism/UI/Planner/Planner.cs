@@ -343,9 +343,9 @@ namespace KERBALISM.Planner
 			return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 		}
 
-		internal static void CycleSunlight()
+		internal static void CycleSunlight(int direction = 1)
 		{
-			sunlight = (SunlightState)(((int)sunlight + 1) % 3);
+			sunlight = (SunlightState)(((int)sunlight + direction + 3) % 3);
 			enforceUpdate = true;
 		}
 
@@ -567,17 +567,8 @@ namespace KERBALISM.Planner
 			p.AddContent(Local.Comfort_spin, value, tooltip);
 		}
 
-		///<summary> Add radiation sub-panel, including tooltips </summary>
-		private static void AddSubPanelRadiation(Panel p)
+		private static string RadiationLifeExpectancy(Rule rule)
 		{
-			// get first radiation rule
-			// - guaranteed to exist, as this panel is not rendered if it doesn't
-			// - even without crew, it is safe to evaluate the modifiers that use it
-			Rule rule = Profile.rules.Find(k => k.modifiers.Contains("radiation"));
-
-			// detect if it use shielding
-			bool use_shielding = rule.modifiers.Contains("shielding");
-
 			// calculate various radiation levels
 			double[] levels = new[]
 			{
@@ -605,7 +596,7 @@ namespace KERBALISM.Planner
 
 			// generate tooltip
 			RadiationModel mf = Radiation.Info(env_analyzer.body).model;
-			string tooltip = Lib.BuildString
+			return Lib.BuildString
 			(
 				"<align=left />",
 				String.Format("{0,-20}\t<b>{1}</b>\n", Local.Planner_surface, Lib.HumanReadableDuration(estimates[0])),//"surface"
@@ -616,8 +607,13 @@ namespace KERBALISM.Planner
 				String.Format("{0,-20}\t<b>{1}</b>\n", Local.Planner_interstellar, Lib.HumanReadableDuration(estimates[5])),//"interstellar"
 				String.Format("{0,-20}\t<b>{1}</b>", Local.Planner_storm, Lib.HumanReadableDuration(estimates[6]))//"storm"
 			);
+		}
 
-			// render the panel
+		///<summary> Probes still need radiation levels, but have no crew exposure to estimate. </summary>
+		private static void AddSubPanelRadiation(Panel p, bool includeCrew = true)
+		{
+			Rule rule = Profile.rules.Find(k => k.modifiers.Contains("radiation"));
+			string tooltip = includeCrew ? RadiationLifeExpectancy(rule) : string.Empty;
 			p.AddSection(Local.Planner_RADIATION, string.Empty,//"RADIATION"
 				() => { p.Prev(ref special_index, panel_special.Count); enforceUpdate = true; },
 				() => { p.Next(ref special_index, panel_special.Count); enforceUpdate = true; });
@@ -627,7 +623,8 @@ namespace KERBALISM.Planner
 				p.AddContent(Local.Planner_emission, Lib.HumanReadableRadiation(vessel_analyzer.emitted), tooltip);//"emission"
 			else
 				p.AddContent(Local.Planner_activeshielding, Lib.HumanReadableRadiation(-vessel_analyzer.emitted), tooltip);//"active shielding"
-			p.AddContent(Local.Planner_shielding, rule.modifiers.Contains("shielding") ? Lib.HumanReadableShieldingLevel(vessel_analyzer.shielding) : "N/A", tooltip);//"shielding"
+			if (includeCrew)
+				p.AddContent(Local.Planner_shielding, rule.modifiers.Contains("shielding") ? Lib.HumanReadableShieldingLevel(vessel_analyzer.shielding) : Local.Generic_notapplicable, tooltip);
 		}
 
 		///<summary> Add reliability sub-panel, including tooltips </summary>
@@ -768,13 +765,17 @@ namespace KERBALISM.Planner
 		internal static IEnumerable<SimulatedResource> Resources => resource_sim.Resources;
 		internal static string CurrentSituation => SituationLabel(situation_index);
 
+		/// <summary>Expose all relevant K3 analyses at once without changing the classic planner's page indices.</summary>
 		internal static void Details(Panel target)
 		{
-			if (!Lib.IsEditor() || EditorLogic.RootPart == null) return;
-			Update();
-			target.Title(Local.Management_Prediction);
-			target.Width(panel.Width());
-			target.Add(panel);
+			AddSubPanelEC(target);
+			foreach (string resource in panel_resource) AddSubPanelResource(target, resource);
+			bool hasSeats = vessel_analyzer.crew_capacity > 0;
+			if (hasSeats && panel_special.Contains("qol")) AddSubPanelStress(target);
+			if (panel_special.Contains("radiation")) AddSubPanelRadiation(target, hasSeats);
+			if (panel_special.Contains("reliability")) AddSubPanelReliability(target);
+			if (hasSeats && panel_environment.Contains("habitat")) AddSubPanelHabitat(target);
+			AddSubPanelEnvironment(target);
 		}
 
 		// panel arrays

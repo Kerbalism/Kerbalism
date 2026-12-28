@@ -90,9 +90,9 @@ namespace KERBALISM
 				if (currentSettings.managementWindows.TryGetValue(HighLogic.LoadedScene, out UIData.WindowPlacement saved) && saved.reopen)
 					OpenDetached(saved.page, saved.vessel);
 			}
-			detached?.Display(true);
+			detached?.Display(UseManagement);
 
-			if (!classicView)
+			if (UseManagement)
 			{
 				bool overPanel = management != null && management.IsHovered;
 				if (overPanel || vesselListLauncher.IsHovering)
@@ -123,7 +123,7 @@ namespace KERBALISM
 		public void On_gui()
 		{
 			// do nothing if GUI has not been initialized
-			if (!ui_initialized || !classicView || vesselListLauncher == null)
+			if (!ui_initialized || UseManagement || DB.ui == null || vesselListLauncher == null)
 				return;
 
 			// render the window
@@ -172,12 +172,7 @@ namespace KERBALISM
 				// a bit of spacing between title and content
 				GUILayout.Space(Styles.ScaleFloat(10.0f));
 				if (GUILayout.Button(Local.Management_Window, Styles.section_text, GUILayout.Height(switchHeight)))
-				{
-					classicView = false;
-					win_rect.width = 0f;
-					InputLockManager.RemoveControlLock("KerbalismMainGUILock");
-					clickThroughLocked = false;
-				}
+					OpenManagement();
 
 				// draw planner in the editors, monitor everywhere else
 				if (!Lib.IsEditor())
@@ -228,7 +223,20 @@ namespace KERBALISM
 		private ManagementWindow detached;
 		private UIData currentSettings, leavingSettings;
 		private float hoverUntil;
-		private bool classicView;
+		internal bool UseManagement => DB.ui != null && !DB.ui.classicUI && KsmGui.KsmGuiMasterController.Instance != null;
+
+		internal bool ShowVesselPage(Vessel vessel, ManagementWindow.Page page)
+		{
+			if (!UseManagement || !Lib.IsFlight() || DB.ui == leavingSettings || vesselListLauncher == null || !vesselListLauncher.isActiveAndEnabled
+				|| !vessel.TryGetVesselData(out var vd) || !vd.IsSimulated) return false;
+
+			vesselListLauncher.SetTrue(false);
+			Update();
+			if (management == null) return false;
+			if (!vessel.isActiveVessel) DB.ui.followActive = false;
+			management.ShowPage(page, vessel.id);
+			return true;
+		}
 
 		private void OpenDetached(ManagementWindow.Page page, System.Guid vessel)
 		{
@@ -246,8 +254,19 @@ namespace KERBALISM
 		private void OpenClassic()
 		{
 			management?.Display(false);
-			classicView = true;
+			detached?.Display(false);
+			DB.ui.classicUI = true;
+			UI.window.SwitchRenderer(false);
 			vesselListLauncher.SetTrue(false);
+		}
+
+		private void OpenManagement()
+		{
+			DB.ui.classicUI = false;
+			UI.window.SwitchRenderer(UseManagement);
+			win_rect.width = 0f;
+			InputLockManager.RemoveControlLock("KerbalismMainGUILock");
+			clickThroughLocked = false;
 		}
 
 		private void CloseManagement()

@@ -9,13 +9,14 @@ namespace KERBALISM
 {
 	internal sealed partial class ManagementWindow
 	{
-		internal enum Page { Fleet, Summary, Data, Control, Planner, Parameters }
+		internal enum Page { Fleet, Summary, Data, Control, Planner, Parameters, Details, Telemetry, Connection, Failures, Config, Log }
 		private readonly KsmGuiWindow window;
 		private readonly KsmGuiVerticalLayout fleetPane, detailPane;
 		private readonly ManagementTable filters, fleet, menu, table;
 		private readonly KsmGuiVerticalScrollView fleetScroll, scroll;
 		private readonly ScrollRect fleetRect, scrollRect;
-		private readonly ManagementPopup popup = new ManagementPopup();
+		private readonly ManagementPopup popup;
+		private readonly Panel details = new Panel();
 		private readonly Action openClassic, close;
 		private readonly Action<Page, Guid> detach;
 		private readonly UIData.WindowPlacement placement;
@@ -30,6 +31,7 @@ namespace KERBALISM
 			Action<Page, Guid> detach, UIData.WindowPlacement placement = null)
 		{
 			this.openClassic = openClassic;
+			popup = new ManagementPopup(Dispatch);
 			this.detach = detach;
 			this.placement = placement;
 			editor = Lib.IsEditor();
@@ -73,10 +75,26 @@ namespace KERBALISM
 
 		internal void ShowPage(Page target, Guid vessel)
 		{
-			BindVessel(target == Page.Fleet ? Guid.Empty : vessel);
+			BindVessel(editor || target == Page.Fleet ? Guid.Empty : vessel);
 			restoringSelection = vesselId != Guid.Empty;
-			if (editor) Navigate(target == Page.Parameters ? Page.Parameters : Page.Planner);
-			else Navigate(vesselId == Guid.Empty ? Page.Fleet : target == Page.Data || target == Page.Control ? target : Page.Summary);
+			if (editor) Navigate(target == Page.Parameters || target == Page.Details ? target : Page.Planner);
+			else Navigate(vesselId == Guid.Empty ? Page.Fleet : IsVesselPage(target) ? target : Page.Summary);
+		}
+
+		private static bool IsVesselPage(Page target)
+		{
+			switch (target)
+			{
+				case Page.Summary:
+				case Page.Telemetry:
+				case Page.Connection:
+				case Page.Config: return true;
+				case Page.Control: return Features.Automation;
+				case Page.Data: return Features.Science;
+				case Page.Failures: return Features.Reliability;
+				case Page.Log: return !PreferencesMessages.Instance.stockMessages;
+				default: return false;
+			}
 		}
 
 		private bool FollowActive
@@ -107,6 +125,7 @@ namespace KERBALISM
 			if (editor) Planner.Planner.Update();
 			if (IsHovered) GameSettings.AXIS_MOUSEWHEEL.primary.scale = 0f;
 			if (Time.unscaledTime >= nextRefresh) Refresh();
+			if (detailPane.Enabled && !popup.Hovered) table.UpdateHover();
 		}
 
 		private void Dispatch(Action action)
@@ -135,27 +154,31 @@ namespace KERBALISM
 		private void SelectVessel(VesselData vd)
 		{
 			if (vesselId == vd.VesselId && page != Page.Fleet) { Deselect(); return; }
-			if (FollowActive && !vd.Vessel.isActiveVessel) FollowActive = false;
+			if (Lib.IsFlight() && FollowActive && !vd.Vessel.isActiveVessel) FollowActive = false;
 			BindVessel(vd.VesselId);
 			Navigate(page == Page.Fleet ? Page.Summary : page);
 		}
 
 		private void Deselect()
 		{
-			FollowActive = false;
+			if (Lib.IsFlight()) FollowActive = false;
 			BindVessel(Guid.Empty);
 			Navigate(Page.Fleet);
 		}
 
 		private void BindVessel(Guid id)
 		{
+			popup.Close();
+			details.Clear();
 			restoringSelection = false;
 			vesselId = id;
 			crewPage = 0;
 			selectedFiles.Clear();
+			selectedSamples.Clear();
 			fileRates.Clear();
 			expandedDevices.Clear();
 			closedDrives.Clear();
+			closedSampleDrives.Clear();
 			moveMessage = null;
 			resetScroll = true;
 		}
@@ -170,7 +193,7 @@ namespace KERBALISM
 				if (page == Page.Fleet) Navigate(Page.Summary);
 			}
 			displayedVessel = editor ? null : Resolve();
-			if ((page == Page.Data && !Features.Science) || (page == Page.Control && !Features.Automation)) Navigate(Page.Summary);
+			if (!editor && page != Page.Fleet && !IsVesselPage(page)) Navigate(Page.Summary);
 			if (restoringSelection)
 				restoringSelection = displayedVessel == null && DB.VesselDatas.Any(v => v.VesselId == vesselId && v.Vessel == null);
 			if (!editor && displayedVessel == null && !restoringSelection && page != Page.Fleet)
@@ -183,7 +206,7 @@ namespace KERBALISM
 			bool atTop = ApplicationLauncher.Instance.IsPositionedAtTop;
 			float clearance = 40f * GameSettings.UI_SCALE * GameSettings.UI_SCALE_APPS / scale;
 			float sideOffset = placement != null ? 0f : atTop ? clearance : editor ? clearance * 1.65f : 0f;
-			float width = Mathf.Min(370f, Mathf.Max(80f, Screen.width / scale - sideOffset));
+			float width = Mathf.Min(PreferredWidth, Mathf.Max(80f, Screen.width / scale - sideOffset));
 			bool dirty = rebuildOnShow || !Mathf.Approximately(window.TopTransform.rect.width, width);
 			if (dirty) window.TopTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
 			if (placement == null)
@@ -213,7 +236,8 @@ namespace KERBALISM
 				fleet.Begin();
 				DrawFleet();
 				fleet.Finish();
-				fleetHeight = Mathf.FloorToInt(Mathf.Min(250f, hasDetails ? available * 0.36f : available - filters.ContentHeight));
+				float listLimit = hasDetails ? Mathf.Min(available * 0.32f, 250f) : available - filters.ContentHeight;
+				fleetHeight = Math.Max(18, Math.Min(fleet.ContentHeight, Mathf.FloorToInt(Mathf.Min(DB.ui.managementHeight, listLimit))));
 				dirty |= SizeScroll(fleetScroll, fleetRect, fleet.ContentHeight, fleetHeight);
 				fleetHeight += filters.ContentHeight;
 				dirty |= filters.LayoutChanged || fleet.LayoutChanged;
@@ -226,16 +250,7 @@ namespace KERBALISM
 				DrawNavigation();
 				menu.Finish();
 				table.Begin();
-				if (editor)
-				{
-					if (page == Page.Parameters) DrawParameters(); else DrawPlanner();
-				}
-				else if (displayedVessel == null || !displayedVessel.Evaluated) table.Section(Local.TimeoutMsg1);
-				else if (!HasConnection(displayedVessel) && !(page == Page.Control && Lib.IsControlUnit(displayedVessel.Vessel)))
-					table.Section(Local.TimeoutMsg2);
-				else if (page == Page.Summary) DrawSummary(displayedVessel);
-				else if (page == Page.Data) DrawData(displayedVessel);
-				else DrawControl(displayedVessel);
+				DrawPage();
 				table.Finish();
 				int viewport = Mathf.CeilToInt(Mathf.Max(16f, Mathf.Min(table.ContentHeight, DB.ui.managementHeight,
 					available - fleetHeight - menu.ContentHeight)));
@@ -263,8 +278,12 @@ namespace KERBALISM
 			resetScroll = false;
 		}
 
-		private static bool SizeScroll(KsmGuiVerticalScrollView view, ScrollRect rect, int content, int height)
+		internal static float PreferredWidth => Mathf.Max(370f, 390f * Settings.UIPanelWidthScale);
+
+		internal static bool SizeScroll(KsmGuiVerticalScrollView view, ScrollRect rect, int content, int height)
 		{
+			// KsmGui's default negative spacing lets the scrollbar overlap the last text column.
+			rect.verticalScrollbarSpacing = 0f;
 			bool changed = view.LayoutElement == null || view.LayoutElement.preferredHeight != height;
 			if (changed) view.SetLayoutElement(true, false, -1, height, -1, height);
 			bool overflow = content > height;
@@ -277,27 +296,38 @@ namespace KERBALISM
 			return changed;
 		}
 
+		private void DrawWindowHeader(ManagementTable strip, string title, Action dismiss)
+		{
+			string tip = Lib.IsFlight() && FollowActive ? title + "\n" + Local.Management_FollowActiveTip : title;
+			strip.Line(22, true);
+			strip.Cell(null, 22, Local.Management_Window, () => OpenOptions(strip.ClickedCell), Textures.KsmGuiTexHeaderArrowsDown, iconSize: 13);
+			strip.Cell(Lib.Bold(title), tip: tip, click: () => OpenOptions(strip.ClickedCell), center: true);
+			strip.Cell(null, 22, Local.SCIENCEARCHIVE_closebutton, dismiss, Textures.KsmGuiTexHeaderClose, iconSize: 15);
+			strip.Line(2);
+		}
+
 		private void DrawNavigation()
 		{
-			menu.Line(18);
+			string title = editor ? Local.Management_Prediction : displayedVessel?.Vessel.vesselName ?? Local.Management_Window;
+			DrawWindowHeader(menu, title, editor || placement != null ? close : Deselect);
+			menu.Line(21);
 			if (editor)
 			{
 				Tab(Page.Planner, Local.Management_Summary, first: true);
 				Tab(Page.Parameters, Local.Management_Parameters);
+				Tab(Page.Details, Local.Management_Details);
 			}
 			else
 			{
 				Tab(Page.Summary, Local.Management_Summary, first: true);
 				if (Features.Automation) Tab(Page.Control, Local.Management_Control);
 				if (Features.Science) Tab(Page.Data, Local.Monitor_DATA);
+				bool tool = page != Page.Summary && page != Page.Data && page != Page.Control;
+				menu.Cell(null, 2);
+				menu.Cell(Lib.Bold(ToolTitle(page).ToUpperInvariant()), tip: Local.Management_More,
+					click: OpenDetailTools, center: true, icon: Textures.KsmGuiTexHeaderArrowsDown, iconSize: 11,
+					fill: tool ? KsmGuiStyle.selectedBoxColor : KsmGuiStyle.boxColor);
 			}
-			if (page == Page.Data) return;
-			menu.Line(3);
-			menu.Line(18, true);
-			menu.Cell(null, 18);
-			string title = editor ? Local.Management_Prediction : displayedVessel?.Vessel.vesselName ?? Local.Management_Window;
-			menu.Cell(Lib.Bold(title), tip: Local.Management_Window, click: () => OpenOptions(menu.ClickedCell), center: true);
-			menu.Cell(null, 18, Local.SCIENCEARCHIVE_closebutton, editor ? close : Deselect, Textures.KsmGuiTexHeaderClose, iconSize: 15);
 			menu.Line(4);
 		}
 
@@ -308,11 +338,11 @@ namespace KERBALISM
 				fill: page == target ? KsmGuiStyle.selectedBoxColor : KsmGuiStyle.boxColor);
 		}
 
-		private void OpenOptions(RectTransform anchor)
+		private void OpenOptions(RectTransform anchor, bool showFilters = false)
 		{
 			popup.Open(anchor, item =>
 			{
-				if (!editor) FilterOptions(anchor, item);
+				if (showFilters) FilterOptions(item);
 				if (!editor && Lib.IsFlight())
 					item(Local.Management_FollowActive + "  " + (FollowActive ? Local.Generic_ON : Local.Generic_OFF),
 						() => { FollowActive = !FollowActive; nextRefresh = 0f; });
@@ -331,9 +361,9 @@ namespace KERBALISM
 		private void Parameter(string label, string value, Action<int> change, string tip = null)
 		{
 			table.Line();
-			table.Cell(label, 142, tip);
+			table.Cell(label, 142, tip, wrap: true);
 			table.Cell(null, 22, tip ?? label, () => change(-1), Textures.KsmGuiTexHeaderArrowsLeft);
-			table.Cell(value, tip: tip, center: true);
+			table.Cell(value, tip: tip, center: true, wrap: true, reservedWidth: 186);
 			table.Cell(null, 22, tip ?? label, () => change(1), Textures.KsmGuiTexHeaderArrowsRight);
 		}
 	}

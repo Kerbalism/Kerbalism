@@ -107,6 +107,7 @@ namespace KERBALISM
 
 			// create the window
 			window = new KsmGuiWindow(KsmGuiWindow.LayoutGroupType.Vertical, true, KsmGuiStyle.defaultWindowOpacity, true, 0, TextAnchor.UpperLeft, 5f);
+			ScienceWindowBounds.Fit(window);
 			activePopups.Add(popupId, window);
 			window.OnClose = () => activePopups.Remove(popupId);
 			window.SetLayoutElement(false, false, -1, -1, -1, 150);
@@ -391,7 +392,6 @@ namespace KERBALISM
 				{
 					rndArchiveHeader = new KsmGuiHeader(window, Local.SCIENCEARCHIVE_title);//"SCIENCE ARCHIVE"
 					rndArchiveView = new ExperimentSubjectList(window, expInfo);
-					rndArchiveView.SetLayoutElement(true, false, 320, -1, -1, 250);
 				}
 				rndArchiveHeader.Enabled = true;
 				rndArchiveView.Enabled = true;

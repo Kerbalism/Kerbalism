@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using KERBALISM.KsmGui;
 
 namespace KERBALISM
 {
@@ -30,9 +31,63 @@ namespace KERBALISM
 					if (!closedDeviceGroups.Remove(name)) closedDeviceGroups.Add(name);
 				}, icon: ManagementIcons.Foldout(!closed));
 				if (closed) continue;
-				foreach (Device device in group.OrderBy(d => d.DisplayName).ThenBy(d => d.PartName))
+				var ordered = group.OrderBy(d => d.DisplayName).ThenBy(d => d.PartName).ThenBy(d => d.PartId).ToList();
+				// In manual mode one process can have many parts but only one limit and valve.
+				// Scripts and SystemHeat retain their individual actions and device identities.
+				var controllers = script == null ? ordered.Where(IsStandardController).ToLookup(d => d.Controller.resource) : null;
+				foreach (Device device in ordered)
+				{
+					if (controllers != null && IsStandardController(device))
+					{
+						var members = controllers[device.Controller.resource];
+						if (members.First() != device) continue;
+						if (members.Count() > 1)
+						{
+							DrawControllerGroup(vd, device, members);
+							continue;
+						}
+					}
 					DrawDevice(vd, device, script);
+				}
 			}
+		}
+
+		private static bool IsStandardController(Device device) => device is ProcessDevice || device is ProtoProcessDevice;
+
+		private void ToggleExpanded(uint id)
+		{
+			if (!expandedDevices.Remove(id)) expandedDevices.Add(id);
+		}
+
+		private void DrawControllerGroup(VesselData vd, Device first, IEnumerable<Device> members)
+		{
+			bool expanded = expandedDevices.Contains(first.Id);
+			int running = members.Count(d => d.ControllerEnabled);
+			Action toggle = () => ToggleExpanded(first.Id);
+			table.Line(18, background: expanded ? KsmGuiStyle.selectedBoxColor : KsmGuiStyle.boxColor);
+			table.Cell(first.DisplayName, click: toggle, icon: ManagementIcons.Foldout(expanded), iconSize: 11);
+			table.Cell(running + " / " + members.Count() + " " + Local.Generic_RUNNING, 105, click: toggle);
+			if (!expanded) return;
+
+			double capacity = 0, enabled = 0;
+			table.Line(18, background: KsmGuiStyle.selectedBoxColor);
+			table.Cell(Local.DevManager_MODULEDEVICES, wrap: true, reservedWidth: 181);
+			table.Cell(Local.HardDrive_Capacity, 76, wrap: true);
+			table.Cell(Lib.UppercaseFirst(Local.Generic_ENABLED), 105, wrap: true);
+			foreach (Device member in members)
+			{
+				double installed = member.ControllerCapacity;
+				capacity += installed;
+				if (member.ControllerEnabled) enabled += installed;
+				Action hover = () => Highlighter.Set(member.PartId, UnityEngine.Color.cyan);
+				table.Line(18, background: KsmGuiStyle.boxColor);
+				table.Cell(member.PartName, tip: member.Tooltip, hover: hover, wrap: true, reservedWidth: 181);
+				table.Cell(installed.ToString("G4"), 76, hover: hover);
+				table.Cell(member.Status, 105, DevManager.Description(0), () => WithDevice(vd, member.Id, current => current.Toggle()), hover: hover);
+			}
+			table.Field(Local.HardDrive_Capacity, enabled.ToString("G4") + " / " + capacity.ToString("G4"),
+				Local.Generic_ENABLED + " / " + Local.Planner_total);
+			DrawProcesses(vd, first, true);
 		}
 
 		private void CycleTrigger(int direction)
@@ -80,22 +135,21 @@ namespace KERBALISM
 		private void DrawDevice(VesselData vd, Device device, Script script)
 		{
 			uint id = device.Id;
+			Action highlight = device.PartId == 0 ? null : (Action)(() => Highlighter.Set(device.PartId, UnityEngine.Color.cyan));
 			bool expanded = expandedDevices.Contains(id);
 			string info = device.Tooltip;
 			string status = device.Status;
 			if (script != null)
 				status = script.states.TryGetValue(id, out bool on) ? (on ? Local.Generic_ON : Local.Generic_OFF) : Local.UI_dontcare;
 			table.Line();
-			table.Cell(device.DisplayName, tip: info, click: () =>
-			{
-				if (!expandedDevices.Remove(id)) expandedDevices.Add(id);
-			}, icon: ManagementIcons.Foldout(expanded), iconSize: 11);
+			table.Cell(device.DisplayName, tip: info, click: () => ToggleExpanded(id),
+				icon: ManagementIcons.Foldout(expanded), iconSize: 11, hover: highlight);
 			ScriptType displayedTrigger = trigger;
 			table.Cell(status, 105, DevManager.Description(trigger), () => WithDevice(vd, id, current =>
 			{
 				if (displayedTrigger == 0) current.Toggle();
 				else vd.computer.Get(displayedTrigger).Cycle(current);
-			}));
+			}), hover: highlight);
 			Device.DeviceIcon icon = device.Icon;
 			if (icon != null)
 				table.Cell(null, 25, icon.tooltip, () => WithDevice(vd, id, current => current.Icon?.onClick?.Invoke()), icon.texture);
@@ -103,22 +157,28 @@ namespace KERBALISM
 			foreach (string line in (info ?? string.Empty).Split('\n'))
 			{
 				if (string.IsNullOrWhiteSpace(line)) continue;
-				table.Line();
-				table.Cell(line);
+				table.Paragraph(line);
 			}
+			DrawProcesses(vd, device, script == null);
+		}
+
+		private void DrawProcesses(VesselData vd, Device device, bool manual)
+		{
 			ProcessController controller = device.Controller;
 			if (controller == null) return;
 			foreach (Process process in Profile.processes)
 			{
-				if (process.modifiers.Contains(controller.resource)) DrawProcess(vd, device, process, script == null);
+				if (process.modifiers.Contains(controller.resource)) DrawProcess(vd, device, process, manual);
 			}
 		}
 
 		private void WithDevice(VesselData vd, uint id, Action<Device> action)
 		{
-			if (Resolve() != vd || !vd.Evaluated || (!HasConnection(vd) && !Lib.IsControlUnit(vd.Vessel))) return;
+			if (!CanAccess(vd)) return;
 			Device device = Computer.GetModuleDevices(vd.Vessel).Find(d => d.Id == id);
-			if (device != null && device.IsVisible) action(device);
+			if (device == null) return;
+			device.OnUpdate();
+			if (device.IsVisible) action(device);
 		}
 
 		private void DrawProcess(VesselData vd, Device device, Process process, bool manual)
@@ -145,21 +205,26 @@ namespace KERBALISM
 						vd.dumpValves.Add(process, current = valve);
 					current.NextValve();
 				}
+				// Keep the underlying valve identifier intact for third-party profiles.
+				string title = valve.ValveIndex == 0 ? Local.Generic_NONE : string.Join(", ",
+					Lib.Tokenize(valve.ValveTitle, ',').Select(name => Lib.GetDefinition(name)?.displayName ?? name));
+				Action change = manual ? (Action)(() => WithDevice(vd, device.Id, NextValve)) : null;
 				table.Line();
-				table.Cell(Local.ProcessController_Dump, 142);
-				table.Cell(valve.ValveTitle, click: manual ? (Action)(() => WithDevice(vd, device.Id, NextValve)) : null);
+				table.Cell(Local.ProcessController_Dump, 142, click: change);
+				table.Cell(title, click: change, wrap: true, reservedWidth: manual ? 164 : 142);
+				if (manual) table.Cell(null, 22, Local.ProcessController_Dump, change, Textures.KsmGuiTexHeaderArrowsRight);
 			}
 			table.Line();
-			table.Cell(Local.Module_Resources);
-			table.Cell(Local.Management_Nominal, 72);
-			table.Cell(Local.Management_Actual, 72);
-			table.Cell(Local.ProcessController_Dump, 64);
+			table.Cell(Local.Module_Resources, wrap: true, reservedWidth: 208);
+			table.Cell(Local.Management_Nominal, 72, wrap: true);
+			table.Cell(Local.Management_Actual, 72, wrap: true);
+			table.Cell(Local.ProcessController_Dump, 64, wrap: true);
 			void Rate(KeyValuePair<string, double> resource, bool output)
 			{
 				var def = Lib.GetDefinition(resource.Key);
 				if (def == null) return;
 				table.Line();
-				table.Cell((output ? "+ " : "- ") + def.displayName);
+				table.Cell((output ? "+ " : "- ") + def.displayName, wrap: true, reservedWidth: 208);
 				bool ready = !double.IsNaN(state.NominalFactor);
 				table.Cell(ready ? Lib.HumanOrSIRate(resource.Value * state.NominalFactor, def.id) : "—", 72);
 				table.Cell(ready ? Lib.HumanOrSIRate(resource.Value * state.ExecutedFactor, def.id) : "—", 72);

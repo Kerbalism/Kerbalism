@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using KERBALISM.KsmGui;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace KERBALISM
@@ -15,6 +16,7 @@ namespace KERBALISM
 		private readonly List<Row> rows = new List<Row>();
 		private int rowCount;
 		private Row current;
+		private CellButton hovered;
 		internal int ContentHeight { get; private set; }
 		internal float ColumnScale { get; set; } = 1f;
 		internal bool LayoutChanged { get; private set; }
@@ -34,6 +36,9 @@ namespace KERBALISM
 			LayoutChanged = false;
 		}
 
+		// Part highlights expire every frame, independently of the telemetry refresh interval.
+		internal void UpdateHover() => hovered?.Hover?.Invoke();
+
 		internal void Line(int height = 17, bool header = false, Color? background = null)
 		{
 			if (rowCount == rows.Count) rows.Add(new Row(parent, this));
@@ -43,11 +48,15 @@ namespace KERBALISM
 
 		internal void Cell(string text, int width = 0, string tip = null, Action click = null,
 			Texture2D icon = null, Color? tint = null, bool center = false, Color? fill = null,
-			int iconSize = 16, Func<string> hoverTip = null)
+			int iconSize = 16, Func<string> hoverTip = null, Action hover = null, Action rightClick = null,
+			bool wrap = false, int reservedWidth = 0)
 		{
 			int size = Mathf.Max(1, Mathf.RoundToInt(iconSize * Mathf.Min(1f, ColumnScale)));
+			// Leave room for the scrollbar, cell padding and any other fixed-width cells.
+			float space = width > 0 ? width * ColumnScale - 4f : ColumnScale * (360f - reservedWidth) - 16f;
+			float maxWidth = wrap ? Mathf.Max(1f, space - (icon != null ? size + 2 : 0)) : Mathf.Infinity;
 			current.Add(text, width == 0 ? 0 : Mathf.Max(1, Mathf.RoundToInt(width * ColumnScale)), tip, click, icon, tint ?? Color.white,
-				center, fill ?? Color.clear, size, hoverTip);
+				center, fill ?? Color.clear, size, hoverTip, hover, rightClick, maxWidth);
 		}
 
 		// Signal, relay and data marks in the original artwork share a single 48x48 canvas.
@@ -61,11 +70,18 @@ namespace KERBALISM
 			Cell(title.ToUpperInvariant(), tip: tip, click: toggle, icon: icon, center: icon == null, iconSize: 12);
 		}
 
-		internal void Field(string label, string value, string tip = null)
+		internal void Field(string label, string value, string tip = null, Action click = null, int labelWidth = 142)
 		{
-			Line();
-			Cell(label, 142, tip);
-			Cell(value, tip: tip);
+			Line(background: KsmGuiStyle.boxColor);
+			Cell(label, labelWidth, tip, click, wrap: true);
+			Cell(value, tip: tip, click: click, wrap: true, reservedWidth: labelWidth);
+		}
+
+		/// <summary>Full-width text for descriptions, notifications and empty states.</summary>
+		internal void Paragraph(string text, Color? background = null)
+		{
+			Line(background: background);
+			Cell(text, wrap: true);
 		}
 
 		internal void Finish()
@@ -74,7 +90,7 @@ namespace KERBALISM
 			for (int i = 0; i < rowCount; i++) ContentHeight += rows[i].Finish();
 			for (int i = rowCount; i < rows.Count && rows[i].Enabled; i++)
 			{
-				rows[i].Enabled = false;
+				rows[i].Hide();
 				LayoutChanged = true;
 			}
 		}
@@ -104,10 +120,10 @@ namespace KERBALISM
 			}
 
 			internal void Add(string text, int width, string tip, Action click, Texture2D icon, Color color,
-				bool center, Color fill, int size, Func<string> hoverTip)
+				bool center, Color fill, int size, Func<string> hoverTip, Action hover, Action rightClick, float maxWidth)
 			{
 				if (cellCount == cells.Count) cells.Add(new TableCell(this, table));
-				int cellHeight = cells[cellCount++].Bind(text, width, tip, click, icon, color, center, fill, size, hoverTip);
+				int cellHeight = cells[cellCount++].Bind(text, width, tip, click, icon, color, center, fill, size, hoverTip, hover, rightClick, maxWidth);
 				height = Math.Max(height, cellHeight);
 			}
 
@@ -121,17 +137,58 @@ namespace KERBALISM
 				}
 				for (int i = cellCount; i < cells.Count && cells[i].Enabled; i++)
 				{
-					cells[i].Enabled = false;
+					cells[i].Hide();
 					table.LayoutChanged = true;
 				}
 				return height;
+			}
+
+			internal void Hide()
+			{
+				Enabled = false;
+				for (int i = 0; i < cellCount; ++i) cells[i].Hide();
+			}
+		}
+
+		private sealed class CellButton : Button
+		{
+			internal ManagementTable Table;
+			internal Action Hover, RightClick;
+
+			public override void OnPointerEnter(PointerEventData data)
+			{
+				base.OnPointerEnter(data);
+				Table.hovered = this;
+			}
+
+			public override void OnPointerExit(PointerEventData data)
+			{
+				base.OnPointerExit(data);
+				if (Table.hovered == this) Table.hovered = null;
+			}
+
+			protected override void OnDisable()
+			{
+				if (Table != null && Table.hovered == this) Table.hovered = null;
+				base.OnDisable();
+			}
+
+			public override void OnPointerClick(PointerEventData data)
+			{
+				if (data.button == PointerEventData.InputButton.Right && RightClick != null)
+				{
+					Table.dispatch(RightClick);
+					data.Use();
+					return;
+				}
+				base.OnPointerClick(data);
 			}
 		}
 
 		private sealed class TableCell : KsmGuiHorizontalLayout
 		{
 			private readonly KsmGuiText label;
-			private readonly Button button;
+			private readonly CellButton button;
 			private readonly ManagementTable table;
 			private readonly KsmGuiTooltip tooltip;
 			private readonly Func<string> clippedLabel;
@@ -139,12 +196,14 @@ namespace KERBALISM
 			private RawImage linkMark, dataMark;
 			private Action action;
 			private Vector2 preferredTextSize;
+			private float measuredWidth;
 
 			internal TableCell(KsmGuiBase parent, ManagementTable table) : base(parent, 2, 2, 2, 0, 0, TextAnchor.MiddleLeft)
 			{
 				this.table = table;
 				Image hitArea = TopObject.AddComponent<Image>();
-				button = TopObject.AddComponent<Button>();
+				button = TopObject.AddComponent<CellButton>();
+				button.Table = table;
 				button.targetGraphic = hitArea;
 				button.navigation = new Navigation { mode = Navigation.Mode.None };
 				var colors = ColorBlock.defaultColorBlock;
@@ -166,7 +225,7 @@ namespace KERBALISM
 			}
 
 			internal int Bind(string text, int width, string tip, Action click, Texture2D texture, Color color,
-				bool center, Color fill, int size, Func<string> hoverTip)
+				bool center, Color fill, int size, Func<string> hoverTip, Action hover, Action rightClick, float maxWidth)
 			{
 				if (!Enabled) { Enabled = true; table.LayoutChanged = true; }
 				if (LayoutElement == null || LayoutElement.preferredWidth != width)
@@ -177,7 +236,9 @@ namespace KERBALISM
 					table.LayoutChanged = true;
 				}
 				action = click;
-				button.interactable = click != null;
+				button.Hover = hover;
+				button.RightClick = rightClick;
+				button.interactable = click != null || rightClick != null;
 				var colors = button.colors;
 				if (colors.normalColor != fill)
 				{
@@ -186,12 +247,12 @@ namespace KERBALISM
 				}
 				bool hasLabel = !string.IsNullOrEmpty(text);
 				if (hasLabel != label.Enabled) { label.Enabled = hasLabel; table.LayoutChanged = true; }
-				if (hasLabel && label.TextComponent.text != text)
+				if (hasLabel && (label.TextComponent.text != text || maxWidth != measuredWidth))
 				{
+					measuredWidth = maxWidth;
+					label.TextComponent.enableWordWrapping = !float.IsInfinity(maxWidth);
 					label.TextComponent.text = text;
-					// TMP's ellipsis also removes lines that don't fit vertically. Measure with unconstrained
-					// width so only explicit line breaks and the active font determine the row height.
-					preferredTextSize = label.TextComponent.GetPreferredValues(Mathf.Infinity, Mathf.Infinity);
+					preferredTextSize = label.TextComponent.GetPreferredValues(maxWidth, Mathf.Infinity);
 				}
 				label.TextComponent.alignment = center ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
 				var anchor = center || !hasLabel ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
@@ -217,6 +278,14 @@ namespace KERBALISM
 				if (dataMark != null) dataMark.enabled = false;
 				tooltip.SetContent(tip, hoverTip ?? (hasLabel && string.IsNullOrEmpty(tip) ? clippedLabel : null));
 				return Math.Max(hasLabel ? Mathf.CeilToInt(preferredTextSize.y) : 0, texture != null ? size : 0);
+			}
+
+			// A pooled row can outlive the vessel or part behind its previous callbacks.
+			internal void Hide()
+			{
+				Enabled = false;
+				action = button.Hover = button.RightClick = null;
+				tooltip.SetContent(null, null);
 			}
 
 			internal void SetOverlays(Texture2D link, Texture2D data, Color dataColor)

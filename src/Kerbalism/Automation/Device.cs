@@ -45,6 +45,8 @@ namespace KERBALISM
 		public string DeviceType { get; private set; }
 		internal virtual string ModuleType => DeviceType;
 		internal virtual ProcessController Controller => null;
+		internal virtual double ControllerCapacity => 0.0;
+		internal virtual bool ControllerEnabled => false;
 
 		// return device name, must be static and unique in case several modules of the same type are on the part
 		public abstract string Name { get; }

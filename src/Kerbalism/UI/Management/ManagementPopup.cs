@@ -10,8 +10,11 @@ namespace KERBALISM
 	internal sealed class ManagementPopup
 	{
 		private KsmGuiVerticalLayout panel;
+		private readonly Action<Action> dispatch;
 		private RectTransform anchor;
 		private readonly Vector3[] corners = new Vector3[4];
+
+		internal ManagementPopup(Action<Action> dispatch) => this.dispatch = dispatch;
 
 		internal bool Hovered => panel != null && RectTransformUtility.RectangleContainsScreenPoint(
 			panel.TopTransform, Input.mousePosition, KsmGuiMasterController.Instance.Canvas.worldCamera);
@@ -30,24 +33,26 @@ namespace KERBALISM
 			border.effectColor = Color.white;
 			border.effectDistance = Vector2.one;
 			panel.TopObject.AddComponent<KsmGuiWindow.KsmGuiInputLock>().rectTransform = panel.TopTransform;
-			int count = 0;
+			float height = 4f;
 			float width = 45f;
+			var canvas = KsmGuiMasterController.Instance.KsmGuiTransform;
 			build((caption, action) =>
 			{
-				var entry = new KsmGuiText(panel, caption, alignement: TextAlignmentOptions.MidlineLeft, wordWrap: false);
-				entry.SetLayoutElement(true, false, 0, 16, 0, 16);
-				width = Mathf.Max(width, entry.TextComponent.GetPreferredValues(caption).x + 12f);
+				var entry = new KsmGuiText(panel, caption, alignement: TextAlignmentOptions.MidlineLeft);
+				Vector2 preferred = entry.TextComponent.GetPreferredValues(caption, Mathf.Max(1f, canvas.rect.width - 12f), Mathf.Infinity);
+				int rowHeight = Mathf.Max(18, Mathf.CeilToInt(preferred.y) + 3);
+				entry.SetLayoutElement(true, false, 0, rowHeight, 0, rowHeight);
+				width = Mathf.Max(width, preferred.x + 12f);
+				height += rowHeight;
 				var button = entry.TopObject.AddComponent<Button>();
 				button.targetGraphic = entry.TextComponent;
 				button.navigation = new Navigation { mode = Navigation.Mode.None };
 				var colors = button.colors;
 				colors.highlightedColor = Lib.KolorToColor(Lib.Kolor.Yellow);
 				button.colors = colors;
-				button.onClick.AddListener(() => { Close(); action(); });
-				count++;
+				button.onClick.AddListener(() => { Close(); dispatch(action); });
 			});
-			var canvas = KsmGuiMasterController.Instance.KsmGuiTransform;
-			panel.TopTransform.sizeDelta = new Vector2(Mathf.Min(Mathf.Ceil(width), canvas.rect.width), 4 + count * 16);
+			panel.TopTransform.sizeDelta = new Vector2(Mathf.Min(Mathf.Ceil(width), canvas.rect.width), height);
 			KsmGuiTooltipController.Instance.HideTooltip();
 			Position();
 		}
