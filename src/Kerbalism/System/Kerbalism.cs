@@ -119,7 +119,7 @@ namespace KERBALISM
 
 		public override void OnLoad(ConfigNode node)
 		{
-			PreferencesScience.ApplyDataUnits(HighLogic.CurrentGame.Parameters);
+			PreferencesScience.ApplyDataUnits(HighLogic.CurrentGame?.Parameters);
 
 			// everything in there will be called only one time : the first time a game is loaded from the main menu
 			if (!IsCoreGameInitDone)
@@ -942,15 +942,41 @@ namespace KERBALISM
 		/// <summary>Rebuild the cached editor tooltip for a part from its prefab.</summary>
 		private static void RecompilePartInfo(AvailablePart ap)
 		{
-			ap.moduleInfos.Clear();
-			ap.resourceInfos.Clear();
+			Part prefab = ap.partPrefab;
+			if (prefab == null) return;
+
+			var variant = ap.variant;
+			var variants = prefab.variants;
+			float mass = prefab.mass;
+			float seatMassReduction = prefab.partSeatMassReduction;
+			var moduleInfos = ap.moduleInfos.ToArray();
+			var resourceInfos = ap.resourceInfos.ToArray();
+			string moduleInfo = ap.moduleInfo;
+			string resourceInfo = ap.resourceInfo;
 			try
 			{
-				Lib.ReflectionCall(PartLoader.Instance, "CompilePartInfo", new Type[] { typeof(AvailablePart), typeof(Part) }, new object[] { ap, ap.partPrefab });
+				ap.moduleInfos.Clear();
+				ap.resourceInfos.Clear();
+				Lib.ReflectionCall(PartLoader.Instance, "CompilePartInfo", new Type[] { typeof(AvailablePart), typeof(Part) }, new object[] { ap, prefab });
 			}
 			catch (Exception ex)
 			{
-				Lib.Log("Could not patch the moduleInfo for part " + ap.name + " - " + ex.Message + "\n" + ex.StackTrace);
+				// Discard partial results and keep the original lists for existing UI references.
+				ap.moduleInfos.Clear();
+				ap.moduleInfos.AddRange(moduleInfos);
+				ap.resourceInfos.Clear();
+				ap.resourceInfos.AddRange(resourceInfos);
+				ap.moduleInfo = moduleInfo;
+				ap.resourceInfo = resourceInfo;
+				PreferencesScience.DataUnitRefreshFailed(ap.name, ex);
+			}
+			finally
+			{
+				// KSP also resets the selected variant and subtracts crew seat mass on every compile.
+				ap.variant = variant;
+				prefab.variants = variants;
+				prefab.mass = mass;
+				prefab.partSeatMassReduction = seatMassReduction;
 			}
 		}
 

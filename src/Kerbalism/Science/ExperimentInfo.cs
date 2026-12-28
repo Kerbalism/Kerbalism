@@ -315,8 +315,22 @@ namespace KERBALISM
 		/// <summary>Reformat the description using the same part that supplied it at startup.</summary>
 		private void RefreshModuleInfo()
 		{
-			ModuleInfo = string.Empty;
-			CompileModuleInfo(moduleInfoPart);
+			string previousInfo = ModuleInfo;
+			Exception error = null;
+			try
+			{
+				ModuleInfo = string.Empty;
+				CompileModuleInfo(moduleInfoPart);
+				if (!string.IsNullOrEmpty(ModuleInfo)) return;
+			}
+			catch (Exception ex)
+			{
+				error = ex;
+			}
+
+			// GetInfo can fail partway through, or ROCManager may temporarily have no description.
+			ModuleInfo = previousInfo;
+			PreferencesScience.DataUnitRefreshFailed(ExperimentId, error);
 		}
 
 		/// <summary>Bind matching experiment modules and build the archive description from this prefab.</summary>

@@ -144,7 +144,7 @@ namespace KERBALISM
 			GameEvents.OnDifficultySettingsDismiss.Add((menu, accepted) =>
 			{
 				if (Kerbalism.IsSaveGameInitDone)
-					PreferencesScience.ApplyDataUnits(HighLogic.CurrentGame.Parameters);
+					PreferencesScience.ApplyDataUnits(HighLogic.CurrentGame?.Parameters);
 			});
 			GameEvents.onGamePause.Add(this.OnGamePauseCapture);
 			GameEvents.onGUIApplicationLauncherReady.Add(() => visible = true);
