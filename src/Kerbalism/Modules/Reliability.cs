@@ -1092,12 +1092,13 @@ namespace KERBALISM
 					{
 						if (m.moduleName != "Reliability") continue;
 
-						PartModule module_prefab = Lib.ModulePrefab(part_prefab.Modules, m.moduleName, PD);
+						// Resolve the prefab first so disabled modules still advance the per-part index.
+						Reliability module_prefab = Lib.ModulePrefab(part_prefab.Modules, m.moduleName, PD) as Reliability;
 						if (!module_prefab) continue;
+						if (!Lib.Proto.GetBool(m, "isEnabled")) continue;
 
-						// redundancy is a KSPField without isPersistant: it is never in the snapshot, take it from the prefab
-						string r = ((Reliability)module_prefab).redundancy;
-						if (r == redundancy)
+						// The redundancy group isn't persisted in the snapshot.
+						if (module_prefab.redundancy == redundancy)
 						{
 							double last = Lib.Proto.GetDouble(m, "last");
 							double next = Lib.Proto.GetDouble(m, "next");
