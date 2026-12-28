@@ -745,7 +745,7 @@ namespace KERBALISM
 		/// <summary>Net change reserved for this step, including consumption already applied to specific parts.</summary>
 		public double Deferred { get; private set; }
 
-		// Amount already removed from flow-enabled part snapshots during this step.
+		// Amount already removed from flow-enabled tanks during this step.
 		private double consumedFromParts;
 
 		/// <summary> Amount of resource</summary>
@@ -853,14 +853,20 @@ namespace KERBALISM
 				brokersResourceAmounts.Add(broker, -quantity);
 		}
 
-		/// <summary>Consume from this unloaded tank and account for the loss in the vessel's flowable supply.</summary>
+		internal void ConsumeFromPart(PartResource tank, double quantity, ResourceBroker broker)
+			=> ConsumeFromPart(ref tank.amount, tank.flowState, quantity, broker);
+
 		internal void ConsumeFromPart(ProtoPartResourceSnapshot tank, double quantity, ResourceBroker broker)
+			=> ConsumeFromPart(ref tank.amount, tank.flowState, quantity, broker);
+
+		/// <summary>Withdraw from the specified tank. Only flow-enabled tanks contribute to the vessel supply.</summary>
+		private void ConsumeFromPart(ref double amount, bool flowState, double quantity, ResourceBroker broker)
 		{
-			double consumed = Math.Min(tank.amount, quantity);
+			double consumed = Math.Min(amount, quantity);
 			if (!(consumed > 0.0)) return;
 
-			tank.amount -= consumed;
-			if (!tank.flowState) return;
+			amount -= consumed;
+			if (!flowState) return;
 
 			// Recipes read Amount + Deferred before Sync reads the updated tank.
 			Consume(consumed, broker);
@@ -925,7 +931,7 @@ namespace KERBALISM
 			// Detect flow state changes
 			bool flowStateChanged = Capacity - oldCapacity > 1e-05;
 
-			// The snapshots already include the part-local withdrawals. Apply only the remaining requests.
+			// The tanks already include the part-local withdrawals. Apply only the remaining requests.
 			Deferred += consumedFromParts;
 			consumedFromParts = 0.0;
 

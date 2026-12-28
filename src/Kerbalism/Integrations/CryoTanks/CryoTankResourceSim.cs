@@ -32,7 +32,8 @@ namespace KERBALISM
 				if (string.IsNullOrEmpty(fuelName))
 					continue;
 
-				double amount = Lib.Amount(part, fuelName);
+				// A flow lock doesn't insulate the fuel or reduce its cooling cost.
+				double amount = Lib.Amount(part, fuelName, ignore_flow: true);
 				if (amount <= double.Epsilon)
 					continue;
 
@@ -106,7 +107,7 @@ namespace KERBALISM
 				if (string.IsNullOrEmpty(fuelName))
 					continue;
 
-				double amount = Lib.Amount(cryoModule.part, fuelName);
+				double amount = Lib.Amount(cryoModule.part, fuelName, ignore_flow: true);
 				if (amount <= double.Epsilon)
 					continue;
 
@@ -163,7 +164,7 @@ namespace KERBALISM
 				double boiled = CryoUtils.ApplyBoiloffAmount(resource.amount, CryoTankAccess.GetBoiloffRate(fuel), dt);
 				if (boiled > double.Epsilon)
 				{
-					KERBALISM.ResourceCache.GetResource(v, fuelName).Consume(boiled, broker);
+					KERBALISM.ResourceCache.GetResource(v, fuelName).ConsumeFromPart(resource, boiled, broker);
 					if (dt > double.Epsilon)
 						boiloffPerSecond += boiled / dt;
 				}
