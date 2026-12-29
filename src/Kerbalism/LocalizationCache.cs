@@ -598,6 +598,7 @@ namespace KERBALISM
 		public static string FILEMANAGER_Dumpsample = GetLoc("FILEMANAGER_Dumpsample"); // "Dump the sample"																
 		public static string FILEMANAGER_DumpConfirm_button1 = GetLoc("FILEMANAGER_DumpConfirm_button1"); // "Dump it"
 		public static string FILEMANAGER_DumpConfirm_button2 = GetLoc("FILEMANAGER_DumpConfirm_button2"); // "Keep it"
+		public static string FILEMANAGER_Onlyfileviewingallowed = GetLoc("FILEMANAGER_Onlyfileviewingallowed"); // "This option is not available in disconnected uncrewed vessels"
 
 		////////////////////////////////////////////////////////////////////
 		// Messages
