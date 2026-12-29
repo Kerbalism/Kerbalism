@@ -121,18 +121,22 @@ namespace KERBALISM
 			{
 				case GameParameters.Preset.Easy:
 					sampleTransfer = true;
+					viewFiles = true;
 					transmitFactor = 2f;
 					break;
 				case GameParameters.Preset.Normal:
 					sampleTransfer = true;
+					viewFiles = true;
 					transmitFactor = 1.5f;
 					break;
 				case GameParameters.Preset.Moderate:
 					sampleTransfer = true;
+					viewFiles = true;
 					transmitFactor = 1.2f;
 					break;
 				case GameParameters.Preset.Hard:
 					sampleTransfer = false;
+					viewFiles = false;
 					transmitFactor = 1.0f;
 					break;
 				default:
