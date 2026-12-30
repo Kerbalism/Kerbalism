@@ -59,6 +59,7 @@ namespace KERBALISM
 					module.SetValue("status", nameof(Experiment.ExpStatus.Stopped));
 					module.SetValue("issue", string.Empty);
 					module.SetValue("situationId", 0);
+					module.SetValue("recordedSituationId", Experiment.NoRecordedSituation);
 					module.SetValue("didPrepare", false);
 				}
 			}
