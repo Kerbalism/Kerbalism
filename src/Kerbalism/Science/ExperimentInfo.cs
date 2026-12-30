@@ -520,16 +520,6 @@ namespace KERBALISM
 			/// <summary>the "BodyAllowed" conditions</summary>
 			public IEnumerable<BodyCondition> AllowedConditions => bodiesAllowed;
 
-			/// <summary>true if at least one of the bodies described by the condition is allowed</summary>
-			public bool IsAnyBodyAllowed(BodyCondition condition)
-			{
-				foreach (CelestialBody body in FlightGlobals.Bodies)
-					if (condition.TestCondition(body) && IsBodyAllowed(body))
-						return true;
-
-				return false;
-			}
-
 			public void AddTo(Specifics specs)
 			{
 				if (bodiesAllowed.Count > 0)

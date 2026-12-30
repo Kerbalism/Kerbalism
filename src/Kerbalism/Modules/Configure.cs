@@ -796,74 +796,112 @@ namespace KERBALISM
 			public readonly List<ExperimentTags> experiments = new List<ExperimentTags>();
 		}
 
-		/// <summary>situations, biomes and bodies of an experiment. They only make sense together, so they are matched together.</summary>
+		/// <summary>a situation of an experiment, and the bodies where the experiment can be done in that situation</summary>
+		sealed class SituationTags
+		{
+			public readonly object situation;
+			public readonly object biome; // null for a biome specific situation on bodies that don't have biomes
+			readonly List<CelestialBody> bodies;
+			readonly bool anyBody;
+			readonly Dictionary<object, bool> bodyMatches = new Dictionary<object, bool>();
+
+			public SituationTags(object situation, object biome, List<CelestialBody> bodies, bool anyBody)
+			{
+				this.situation = situation;
+				this.biome = biome;
+				this.bodies = bodies;
+				this.anyBody = anyBody;
+			}
+
+			public bool Matches(HashSet<object>[] filters)
+			{
+				if (filters[FILTER_SITUATION].Count > 0 && !filters[FILTER_SITUATION].Contains(situation))
+					return false;
+				if (filters[FILTER_BIOME].Count > 0 && !filters[FILTER_BIOME].Contains(biome))
+					return false;
+				if (filters[FILTER_BODY].Count == 0)
+					return true;
+
+				foreach (object tag in filters[FILTER_BODY])
+					if (MatchesBody(tag))
+						return true;
+
+				return false;
+			}
+
+			// cached, the bodies don't change
+			bool MatchesBody(object tag)
+			{
+				if (!bodyMatches.TryGetValue(tag, out bool match))
+				{
+					match = tag is ExperimentInfo.BodyConditions.BodyCondition condition
+						? bodies.Exists(condition.TestCondition)
+						: anyBody;
+					bodyMatches[tag] = match;
+				}
+				return match;
+			}
+		}
+
+		/// <summary>
+		/// Situations, biomes and bodies of an experiment. They only make sense together, so they are matched together.
+		/// The possible combinations are the ones for which ScienceDB creates subjects.
+		/// </summary>
 		sealed class ExperimentTags
 		{
 			readonly ExperimentInfo info;
-			readonly Dictionary<object, bool> bodyMatches = new Dictionary<object, bool>();
 
-			/// <summary>situation tag -> biome tag of that situation</summary>
-			public readonly List<KeyValuePair<object, object>> situations = new List<KeyValuePair<object, object>>();
+			public readonly List<SituationTags> situations = new List<SituationTags>();
 
 			public bool HasBodyRestrictions => !info.IgnoreBodyRestrictions && info.ExpBodyConditions.HasConditions;
+
+			public IEnumerable<ExperimentInfo.BodyConditions.BodyCondition> AllowedConditions => info.ExpBodyConditions.AllowedConditions;
 
 			public ExperimentTags(ExperimentInfo info)
 			{
 				this.info = info;
 				foreach (ScienceSituation situation in ScienceSituationUtils.BitMaskToSituations(info.SituationMask))
 				{
-					// virtual biomes have priority over the body biomes, see ScienceDB
-					bool isVirtual = situation.IsVirtualBiomesRelevantForExperiment(info);
-					bool isSpecific = !isVirtual && situation.IsBodyBiomesRelevantForExperiment(info);
-					situations.Add(new KeyValuePair<object, object>(situation, isSpecific ? BiomeTag.Specific : BiomeTag.Global));
+					List<CelestialBody> bodies = FlightGlobals.Bodies.FindAll(body => info.IgnoreBodyRestrictions
+						|| (info.ExpBodyConditions.IsBodyAllowed(body) && situation.IsAvailableOnBody(body)));
 
-					if (!isVirtual)
-						continue;
+					// virtual biomes have priority over the body biomes
+					if (situation.IsVirtualBiomesRelevantForExperiment(info))
+					{
+						AddSituation(situation, BiomeTag.Global, bodies.FindAll(body => info.VirtualBiomes.Exists(biome => biome.IsAvailableOnBody(body))));
 
-					// NoBiome is the situation itself, not a place
-					foreach (VirtualBiome virtualBiome in info.VirtualBiomes)
-						if (virtualBiome != VirtualBiome.NoBiome)
-							situations.Add(new KeyValuePair<object, object>(virtualBiome, BiomeTag.Global));
+						// NoBiome is the situation itself, not a place
+						foreach (VirtualBiome virtualBiome in info.VirtualBiomes)
+							if (virtualBiome != VirtualBiome.NoBiome)
+								AddSituation(virtualBiome, BiomeTag.Global, bodies.FindAll(body => virtualBiome.IsAvailableOnBody(body)));
+					}
+					else if (situation.IsBodyBiomesRelevantForExperiment(info))
+					{
+						AddSituation(situation, BiomeTag.Specific, bodies.FindAll(HasBiomes));
+						AddSituation(situation, null, bodies.FindAll(body => !HasBiomes(body)));
+					}
+					else
+					{
+						AddSituation(situation, BiomeTag.Global, bodies);
+					}
 				}
 			}
 
-			public IEnumerable<ExperimentInfo.BodyConditions.BodyCondition> AllowedConditions => info.ExpBodyConditions.AllowedConditions;
+			void AddSituation(object situation, object biome, List<CelestialBody> bodies)
+			{
+				if (bodies.Count > 0)
+					situations.Add(new SituationTags(situation, biome, bodies, !HasBodyRestrictions));
+			}
+
+			static bool HasBiomes(CelestialBody body) => body.BiomeMap != null && body.BiomeMap.Attributes.Length > 1;
 
 			public bool Matches(HashSet<object>[] filters)
 			{
-				return MatchesSituation(filters[FILTER_SITUATION], filters[FILTER_BIOME]) && MatchesBody(filters[FILTER_BODY]);
-			}
-
-			bool MatchesSituation(HashSet<object> situationFilter, HashSet<object> biomeFilter)
-			{
-				if (situationFilter.Count == 0 && biomeFilter.Count == 0)
-					return true;
-
-				// the same situation has to satisfy both filters
-				foreach (KeyValuePair<object, object> situation in situations)
-					if ((situationFilter.Count == 0 || situationFilter.Contains(situation.Key))
-						&& (biomeFilter.Count == 0 || biomeFilter.Contains(situation.Value)))
+				// a single situation has to satisfy all the filters
+				foreach (SituationTags situation in situations)
+					if (situation.Matches(filters))
 						return true;
 
-				return false;
-			}
-
-			bool MatchesBody(HashSet<object> bodyFilter)
-			{
-				if (bodyFilter.Count == 0)
-					return true;
-
-				foreach (object tag in bodyFilter)
-				{
-					if (!bodyMatches.TryGetValue(tag, out bool match))
-					{
-						match = !HasBodyRestrictions
-							|| (tag is ExperimentInfo.BodyConditions.BodyCondition condition && info.ExpBodyConditions.IsAnyBodyAllowed(condition));
-						bodyMatches[tag] = match;
-					}
-					if (match)
-						return true;
-				}
 				return false;
 			}
 		}
@@ -1003,15 +1041,15 @@ namespace KERBALISM
 
 				foreach (ExperimentTags experiment in tags.experiments)
 				{
-					foreach (KeyValuePair<object, object> pair in experiment.situations)
+					foreach (SituationTags tag in experiment.situations)
 					{
-						if (pair.Key is ScienceSituation situation)
+						if (tag.situation is ScienceSituation situation)
 							AddTag(FILTER_SITUATION, situation, situation.Title(), Array.IndexOf(ScienceSituationUtils.validSituations, situation));
-						else if (pair.Key is VirtualBiome virtualBiome)
+						else if (tag.situation is VirtualBiome virtualBiome)
 							AddTag(FILTER_SITUATION, virtualBiome, virtualBiome.Title(), 100 + Array.IndexOf(ScienceSituationUtils.validVirtualBiomes, virtualBiome));
 
-						BiomeTag biome = (BiomeTag)pair.Value;
-						AddTag(FILTER_BIOME, biome, biome == BiomeTag.Specific ? Local.Configure_filter_biomespecific : Local.Configure_filter_global, (int)biome);//"biome specific" / "global"
+						if (tag.biome is BiomeTag biome)
+							AddTag(FILTER_BIOME, biome, biome == BiomeTag.Specific ? Local.Configure_filter_biomespecific : Local.Configure_filter_global, (int)biome);//"biome specific" / "global"
 					}
 
 					if (!experiment.HasBodyRestrictions)
