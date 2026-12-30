@@ -49,7 +49,7 @@ namespace KERBALISM
 								break;
 						}
 
-						Message.Post(Severity.warning, Lib.BuildString(Local.UI_signallost, " <b>", v.vesselName, "</b>"), subtext);
+						Message.Post(Severity.warning, Lib.BuildString(Local.UI_signallost, " <b>", Lib.VesselDisplayName(v), "</b>"), subtext);
 					}
 				}
 				else if (vd.msg_signal && vd.Connection.linked)
@@ -57,7 +57,7 @@ namespace KERBALISM
 					vd.msg_signal = false;
 					if (vd.cfg_signal)
 					{
-						Message.Post(Severity.relax, Lib.BuildString("<b>", v.vesselName, "</b> ", Local.UI_signalback),
+						Message.Post(Severity.relax, Lib.BuildString("<b>", Lib.VesselDisplayName(v), "</b> ", Local.UI_signalback),
 						  vd.Connection.Status == (int)LinkStatus.direct_link ? Local.UI_directlink :
 							Lib.BuildString(Local.UI_relayby, " <b>", vd.Connection.target_name, "</b>"));
 					}

@@ -659,7 +659,7 @@ namespace KERBALISM.EngineFailures
 				Message.Post
 				(
 				  Severity.warning,
-				  Local.Reliability_MessagePost24.Format("<b>" + componentTitle + "</b>", "<b>" + v.vesselName + "</b>"),
+				  Local.Reliability_MessagePost24.Format("<b>" + componentTitle + "</b>", "<b>" + Lib.VesselDisplayName(v) + "</b>"),
 				  Local.Reliability_MessagePost25
 				);
 			}
@@ -668,7 +668,7 @@ namespace KERBALISM.EngineFailures
 				Message.Post
 				(
 				  Severity.danger,
-				  Local.Reliability_MessagePost26.Format("<b>" + componentTitle + "</b>", "<b>" + v.vesselName + "</b>"),
+				  Local.Reliability_MessagePost26.Format("<b>" + componentTitle + "</b>", "<b>" + Lib.VesselDisplayName(v) + "</b>"),
 				  Local.Reliability_MessagePost27
 				);
 			}
@@ -679,7 +679,7 @@ namespace KERBALISM.EngineFailures
 			componentTitle = Reliability.LocalizeTitle(componentTitle);
 			Message.Post
 			(
-			  Local.Reliability_MessagePost28.Format("<b>" + componentTitle + "</b>", "<b>" + v.vesselName + "</b>"),
+			  Local.Reliability_MessagePost28.Format("<b>" + componentTitle + "</b>", "<b>" + Lib.VesselDisplayName(v) + "</b>"),
 			  Local.Reliability_MessagePost29
 			);
 		}

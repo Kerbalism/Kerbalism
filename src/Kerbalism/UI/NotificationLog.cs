@@ -7,7 +7,7 @@ namespace KERBALISM
 	{
 		public static void Logman(this Panel p, Vessel v)
 		{
-			p.Title(Lib.BuildString(Lib.Ellipsis(v.vesselName, Styles.ScaleStringLength(40)), " ", Lib.Color(Local.LogMan_ALLLOGS, Lib.Kolor.LightGrey)));//"ALL LOGS"
+			p.Title(Lib.BuildString(Lib.Ellipsis(Lib.VesselDisplayName(v), Styles.ScaleStringLength(40)), " ", Lib.Color(Local.LogMan_ALLLOGS, Lib.Kolor.LightGrey)));//"ALL LOGS"
 			p.Width(Styles.ScaleWidthFloat(465.0f));
 			p.paneltype = Panel.PanelType.log;
 

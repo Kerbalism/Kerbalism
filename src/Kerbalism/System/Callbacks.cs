@@ -495,7 +495,7 @@ namespace KERBALISM
 				if (filesDontFit || samplesDontFit)
 				{
 					string message = Lib.BuildString(
-						Local.CallBackMsg_EvaBoardNoSpace.Format(targetPart.vessel.vesselName, instance.vessel.vesselName),
+						Local.CallBackMsg_EvaBoardNoSpace.Format(Lib.VesselDisplayName(targetPart.vessel), Lib.VesselDisplayName(instance.vessel)),
 						"\n\n",
 						Local.CallBackMsg_EvaBoardFiles, " : ", Lib.HumanReadableDataSize(filesSize),
 						" - ", Local.CallBackMsg_EvaBoardStorageCapacity, " : ", Lib.HumanReadableDataSize(fileCapacity), "\n",

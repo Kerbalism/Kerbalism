@@ -994,7 +994,7 @@ namespace KERBALISM
 				  Severity.warning,
 				  Lib.BuildString
 				  (
-					!v.isActiveVessel ? Lib.BuildString("On <b>", v.vesselName, "</b>\na ") : "A ",
+					!v.isActiveVessel ? Lib.BuildString("On <b>", Lib.VesselDisplayName(v), "</b>\na ") : "A ",
 					"producer of <b>", ResourceName, "</b> has\n",
 					"incoherent behavior at high warp speed.\n",
 					"<i>Unload the vessel before warping</i>"

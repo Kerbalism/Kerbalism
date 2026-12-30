@@ -1180,7 +1180,7 @@ namespace KERBALISM
 					Message.Post
 					(
 					  Severity.warning,
-					  Local.Reliability_MessagePost24.Format("<b>"+title+"</b>","<b>"+v.vesselName+"</b>"),//Lib.BuildString(<<1>> malfunctioned on <<2>>)
+					  Local.Reliability_MessagePost24.Format("<b>"+title+"</b>","<b>"+Lib.VesselDisplayName(v)+"</b>"),//Lib.BuildString(<<1>> malfunctioned on <<2>>)
 					  Local.Reliability_MessagePost25//"We can still repair it"
 					);
 				}
@@ -1189,7 +1189,7 @@ namespace KERBALISM
 					Message.Post
 					(
 					  Severity.danger,
-					  Local.Reliability_MessagePost26.Format("<b>" + title + "</b>", "<b>" + v.vesselName + "</b>"),//Lib.BuildString(<<1>> failed on <<2>>)
+					  Local.Reliability_MessagePost26.Format("<b>" + title + "</b>", "<b>" + Lib.VesselDisplayName(v) + "</b>"),//Lib.BuildString(<<1>> failed on <<2>>)
 					  Local.Reliability_MessagePost27//"It can still be repaired, but requires greater expertise"
 					);
 				}
@@ -1202,7 +1202,7 @@ namespace KERBALISM
 			title = LocalizeTitle(title);
 			Message.Post
 			(
-			  Local.Reliability_MessagePost28.Format("<b>" + title + "</b>", "<b>" + v.vesselName + "</b>"),//Lib.BuildString("There has been a problem with <<1>> on <<2>>)
+			  Local.Reliability_MessagePost28.Format("<b>" + title + "</b>", "<b>" + Lib.VesselDisplayName(v) + "</b>"),//Lib.BuildString("There has been a problem with <<1>> on <<2>>)
 			  Local.Reliability_MessagePost29//"We were able to fix it remotely, this time"
 			);
 		}
