@@ -74,11 +74,15 @@ namespace KERBALISM
 			AdvanceStormState(bd, now);
 		}
 
-		static void AdvanceStormState(StormData bd, double now)
+		static void AdvanceStormState(StormData bd, double now, bool silent = false)
 		{
 			if (bd.storm_time + bd.storm_duration <= now)
 			{
-				bd.EndStorm();
+				// Only a still-relevant storm should leave an end notification pending.
+				if (silent)
+					bd.Reset();
+				else
+					bd.EndStorm();
 			}
 			else if (bd.storm_time <= now)
 			{
@@ -97,7 +101,8 @@ namespace KERBALISM
 			// do nothing if storms are disabled
 			if (!Features.SpaceWeather) return;
 
-			foreach (CelestialBody star in RelevantStarsAt(body.position, Lib.GetParentSun(body)))
+			List<CelestialBody> relevantStars = RelevantStarsAt(body.position, Lib.GetParentSun(body));
+			foreach (CelestialBody star in relevantStars)
 			{
 				double dist = Vector3d.Distance(body.position, star.position);
 				StormData bd = DB.Storm(StormKey(body, star));
@@ -109,6 +114,19 @@ namespace KERBALISM
 
 				bd.msg_storm = bd.storm_state;
 			}
+
+			// A companion can drop below the flux threshold while its storm is active.
+			// Only advance existing slots, without creating storms for distant stars.
+			if (relevantStars.Count < Sim.suns.Count)
+			{
+				double now = Planetarium.GetUniversalTime();
+				foreach (Sim.SunData sun in Sim.suns)
+				{
+					if (relevantStars.Contains(sun.body)) continue;
+					if (DB.storms.TryGetValue(StormKey(body, sun.body), out StormData bd))
+						AdvanceStormState(bd, now, silent: true);
+				}
+			}
 		}
 
 		public static void Update(Vessel v, VesselData vd, double elapsed_s)
@@ -118,11 +136,16 @@ namespace KERBALISM
 				// do nothing if storms are disabled
 				if (!Features.SpaceWeather) return;
 
-				// only consider vessels in interplanetary space (star or multi-star barycenter SOI)
-				if (!IsInterplanetaryBody(v.mainBody)) return;
-
 				// disregard EVAs
 				if (v.isEVA) return;
+
+				// Inside a planetary SOI only the system's storms apply. Let the vessel's
+				// own storms expire silently so they aren't replayed on departure.
+				if (!IsInterplanetaryBody(v.mainBody))
+				{
+					AdvanceInactiveVesselStorms(vd, null);
+					return;
+				}
 
 				if (vd.EnvSunsInfo == null || vd.EnvSunsInfo.Count == 0)
 				{
@@ -157,26 +180,25 @@ namespace KERBALISM
 					bd.msg_storm = bd.storm_state;
 				}
 
-				// Historical slots must still expire, but must not affect the vessel or generate new CMEs
-				// while their source star is no longer locally relevant.
-				if (vd.stormDataByStar != null)
-				{
-					double now = Planetarium.GetUniversalTime();
-					foreach (KeyValuePair<string, StormData> kv in vd.stormDataByStar)
-					{
-						if (relevantKeys.Contains(kv.Key))
-							continue;
-						AdvanceStormState(kv.Value, now);
-						// Don't replay an old end notification if this star becomes relevant again.
-						if (kv.Value.storm_state == 0)
-							kv.Value.msg_storm = 0;
-					}
-				}
+				AdvanceInactiveVesselStorms(vd, relevantKeys);
 			}
 			catch
 			{
 				vd.IsSimulated = vd.CheckIfSimulated();
 				return;
+			}
+		}
+
+		static void AdvanceInactiveVesselStorms(VesselData vd, HashSet<string> relevantKeys)
+		{
+			if (vd.stormDataByStar == null || vd.stormDataByStar.Count == 0) return;
+
+			double now = Planetarium.GetUniversalTime();
+			foreach (KeyValuePair<string, StormData> kv in vd.stormDataByStar)
+			{
+				if (kv.Value.storm_state == 0 || (relevantKeys != null && relevantKeys.Contains(kv.Key)))
+					continue;
+				AdvanceStormState(kv.Value, now, silent: true);
 			}
 		}
 
