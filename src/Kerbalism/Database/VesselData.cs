@@ -1619,7 +1619,7 @@ namespace KERBALISM
 			Profiler.BeginSample("StormsNstuff");
 			thermosphere = Sim.InsideThermosphere(Vessel);
 			exosphere = Sim.InsideExosphere(Vessel);
-			inStorm = Storm.InProgress(Vessel);
+			inStorm = Storm.EvaluateInProgress(Vessel, recordBodyExposure: IsSimulated && cfg_storm);
 			stormRadiation = inStorm ? Storm.RadiationStrength(Vessel, this) : 0.0;
 
 			vesselSituations.Update();

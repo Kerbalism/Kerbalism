@@ -26,8 +26,11 @@ namespace KERBALISM
 			if (!Features.SpaceWeather) return;
 
 			var now = Planetarium.GetUniversalTime();
+			bd.Resume(now);
 
-			if (bd.storm_generation < now)
+			// A large time step can cross both the end and the next generation time.
+			// Let the active storm end before reusing its slot on the next update.
+			if (bd.storm_generation < now && bd.storm_state != 2)
 			{
 				var avgDuration = PreferencesRadiation.Instance.AvgStormDuration;
 
@@ -69,26 +72,11 @@ namespace KERBALISM
 				}
 			}
 
-			AdvanceStormState(bd, now);
-		}
-
-		static void AdvanceStormState(StormData bd, double now)
-		{
-			if (bd.storm_time + bd.storm_duration < now)
-			{
-				// storm is over
-				bd.Reset();
-			}
-			else if (bd.storm_time < now && bd.storm_time + bd.storm_duration > now)
-			{
-				// storm in progress
-				bd.storm_state = 2;
-			}
-			else if (bd.storm_time > now)
-			{
-				// storm incoming
-				bd.storm_state = 1;
-			}
+			uint state = bd.StateAt(now);
+			if (state == 0)
+				bd.EndStorm();
+			else
+				bd.storm_state = state;
 		}
 
 		public static void Update(CelestialBody body, double elapsed_s)
@@ -96,17 +84,34 @@ namespace KERBALISM
 			// do nothing if storms are disabled
 			if (!Features.SpaceWeather) return;
 
-			foreach (CelestialBody star in RelevantStarsAt(body.position, Lib.GetParentSun(body)))
+			List<CelestialBody> relevantStars = RelevantStarsAt(body.position, Lib.GetParentSun(body));
+			bool bodyIsRelevant = Body_is_relevant(body);
+			foreach (CelestialBody star in relevantStars)
 			{
 				double dist = Vector3d.Distance(body.position, star.position);
 				StormData bd = DB.Storm(StormKey(body, star));
+				bool wasActive = bd.storm_state == 2 && !bd.ExpiredWhileSuspended;
 				CreateStorm(bd, star, dist);
 
-				// send messages
-				if (Body_is_relevant(body))
-					PostBodyMessages(body, bd, star);
+				if (bodyIsRelevant)
+					PostBodyMessages(body, bd, star, wasActive);
 
-				bd.msg_storm = bd.storm_state;
+				// Only arm the end notification once an eligible vessel has experienced the storm.
+				if (bodyIsRelevant || bd.storm_state != 2)
+					bd.msg_storm = bd.storm_state;
+			}
+
+			// A companion can drop below the flux threshold while its storm is active.
+			// Only suspend existing slots, without creating storms for distant stars.
+			if (relevantStars.Count < Sim.suns.Count)
+			{
+				double now = Planetarium.GetUniversalTime();
+				foreach (Sim.SunData sun in Sim.suns)
+				{
+					if (relevantStars.Contains(sun.body)) continue;
+					if (DB.storms.TryGetValue(StormKey(body, sun.body), out StormData bd))
+						bd.Suspend(now);
+				}
 			}
 		}
 
@@ -117,11 +122,16 @@ namespace KERBALISM
 				// do nothing if storms are disabled
 				if (!Features.SpaceWeather) return;
 
-				// only consider vessels in interplanetary space (star or multi-star barycenter SOI)
-				if (!IsInterplanetaryBody(v.mainBody)) return;
-
 				// disregard EVAs
 				if (v.isEVA) return;
+
+				// Inside a planetary SOI only the system's storms apply. Let the vessel's
+				// own storms expire silently so they aren't replayed on departure.
+				if (!IsInterplanetaryBody(v.mainBody))
+				{
+					SuspendInactiveVesselStorms(vd, null);
+					return;
+				}
 
 				if (vd.EnvSunsInfo == null || vd.EnvSunsInfo.Count == 0)
 				{
@@ -136,6 +146,8 @@ namespace KERBALISM
 					if (vd.cfg_storm)
 						PostVesselMessages(v, bd, star);
 					bd.msg_storm = bd.storm_state;
+					if (vd.stormDataByStar.Count > 1)
+						SuspendInactiveVesselStorms(vd, new HashSet<string> { star.bodyName });
 					return;
 				}
 
@@ -156,18 +168,7 @@ namespace KERBALISM
 					bd.msg_storm = bd.storm_state;
 				}
 
-				// Historical slots must still expire, but must not affect the vessel or generate new CMEs
-				// while their source star is no longer locally relevant.
-				if (vd.stormDataByStar != null)
-				{
-					double now = Planetarium.GetUniversalTime();
-					foreach (KeyValuePair<string, StormData> kv in vd.stormDataByStar)
-					{
-						if (relevantKeys.Contains(kv.Key))
-							continue;
-						AdvanceStormState(kv.Value, now);
-					}
-				}
+				SuspendInactiveVesselStorms(vd, relevantKeys);
 			}
 			catch
 			{
@@ -176,14 +177,27 @@ namespace KERBALISM
 			}
 		}
 
-		static void PostBodyMessages(CelestialBody body, StormData bd, CelestialBody star)
+		static void SuspendInactiveVesselStorms(VesselData vd, HashSet<string> relevantKeys)
+		{
+			if (vd.stormDataByStar == null || vd.stormDataByStar.Count == 0) return;
+
+			double now = Planetarium.GetUniversalTime();
+			foreach (KeyValuePair<string, StormData> kv in vd.stormDataByStar)
+			{
+				if (relevantKeys == null || !relevantKeys.Contains(kv.Key))
+					kv.Value.Suspend(now);
+			}
+		}
+
+		static void PostBodyMessages(CelestialBody body, StormData bd, CelestialBody star, bool wasActive)
 		{
 			string systemLabel = StormTargetLabel(body.name, star);
 
 			switch (bd.storm_state)
 			{
 				case 2:
-					if (bd.msg_storm < 2)
+					// Entering a system mid-storm should not replay the impact.
+					if (!wasActive)
 					{
 						Message.Post(Severity.danger, Local.Storm_msg1.Format("<b>" + systemLabel + "</b>"),
 							Lib.BuildString(Local.Storm_msg1text, " ", Lib.HumanReadableDuration(bd.displayed_duration)));
@@ -218,7 +232,10 @@ namespace KERBALISM
 					if (bd.msg_storm == 2)
 					{
 						Message.Post(Severity.relax, Local.Storm_msg4.Format("<b>" + vesselLabel + "</b>"));
-						v.KerbalismData().msg_signal = false; // avoid mass 'signal is back' messages after the storm
+						// Suppress a simultaneous recovery without reporting another loss if still offline.
+						VesselData vd = v.KerbalismData();
+						if (vd.Connection.linked)
+							vd.msg_signal = false;
 					}
 					break;
 
@@ -323,7 +340,7 @@ namespace KERBALISM
 		/// <summary>Enumerate storm slots that can affect this vessel.</summary>
 		public static IEnumerable<KeyValuePair<CelestialBody, StormData>> GetAffectingStorms(Vessel v)
 		{
-			if (v == null)
+			if (!Features.SpaceWeather || v == null)
 				yield break;
 
 			if (IsInterplanetaryBody(v.mainBody))
@@ -339,14 +356,15 @@ namespace KERBALISM
 						if (!IsVesselStormSun(v, vd, sunInfo))
 							continue;
 						CelestialBody star = sunInfo.SunData.body;
-						if (vd.stormDataByStar.TryGetValue(star.bodyName, out StormData data))
+						if (vd.stormDataByStar.TryGetValue(star.bodyName, out StormData data) && !data.ExpiredWhileSuspended)
 							yield return new KeyValuePair<CelestialBody, StormData>(star, data);
 					}
 				}
 				else
 				{
 					CelestialBody star = Lib.IsSun(v.mainBody) ? v.mainBody : Sim.BrightestSunAt(Lib.VesselPosition(v));
-					if (star != null && vd.stormDataByStar.TryGetValue(star.bodyName, out StormData data))
+					if (star != null && vd.stormDataByStar.TryGetValue(star.bodyName, out StormData data)
+						&& !data.ExpiredWhileSuspended)
 						yield return new KeyValuePair<CelestialBody, StormData>(star, data);
 				}
 				yield break;
@@ -358,7 +376,9 @@ namespace KERBALISM
 
 			foreach (CelestialBody star in RelevantStarsAt(planet.position, Lib.GetParentSun(planet)))
 			{
-				yield return new KeyValuePair<CelestialBody, StormData>(star, DB.Storm(StormKey(planet, star)));
+				StormData data = DB.Storm(StormKey(planet, star));
+				if (!data.ExpiredWhileSuspended)
+					yield return new KeyValuePair<CelestialBody, StormData>(star, data);
 			}
 		}
 
@@ -387,7 +407,8 @@ namespace KERBALISM
 				if (data == null)
 					continue;
 
-				if (data.storm_state == 2 && (requiredState == 0 || requiredState == 2))
+				uint state = data.EffectiveState;
+				if (state == 2 && (requiredState == 0 || requiredState == 2))
 				{
 					double remaining = data.storm_time + data.displayed_duration - now;
 					if (remaining < bestRemaining)
@@ -397,7 +418,7 @@ namespace KERBALISM
 						bestInProgressStar = kv.Key;
 					}
 				}
-				else if (data.storm_state == 1 && data.display_warning && (requiredState == 0 || requiredState == 1))
+				else if (state == 1 && data.display_warning && (requiredState == 0 || requiredState == 1))
 				{
 					double tti = data.storm_time - now;
 					if (tti < bestTTI)
@@ -449,7 +470,7 @@ namespace KERBALISM
 			double total = 0.0;
 			foreach (KeyValuePair<CelestialBody, StormData> kv in GetAffectingStorms(v))
 			{
-				if (kv.Value == null || kv.Value.storm_state != 2)
+				if (kv.Value == null || kv.Value.EffectiveState != 2)
 					continue;
 
 				CelestialBody star = kv.Key;
@@ -545,21 +566,35 @@ namespace KERBALISM
 		{
 			foreach (KeyValuePair<CelestialBody, StormData> kv in GetAffectingStorms(v))
 			{
-				if (kv.Value != null && kv.Value.storm_state == 1 && kv.Value.display_warning)
+				if (kv.Value != null && kv.Value.EffectiveState == 1 && kv.Value.display_warning)
 					return true;
 			}
 			return false;
 		}
 
 		/// <summary>return true if a storm is in progress</summary>
-		public static bool InProgress(Vessel v)
+		public static bool InProgress(Vessel v) => EvaluateInProgress(v, false);
+
+		/// <summary>Check for storms and optionally record system exposure during a vessel environment update.</summary>
+		internal static bool EvaluateInProgress(Vessel v, bool recordBodyExposure)
 		{
+			bool inProgress = false;
 			foreach (KeyValuePair<CelestialBody, StormData> kv in GetAffectingStorms(v))
 			{
-				if (kv.Value != null && kv.Value.storm_state == 2)
+				StormData data = kv.Value;
+				if (data == null || data.EffectiveState != 2)
+					continue;
+
+				if (!recordBodyExposure || IsInterplanetaryBody(v.mainBody))
 					return true;
+
+				// A vessel can arrive between body updates. Remember every active source for
+				// its end notification, excluding storms already past their actual end time.
+				inProgress = true;
+				if (data.msg_storm != 2 && data.StateAt(Planetarium.GetUniversalTime()) == 2)
+					data.msg_storm = 2;
 			}
-			return false;
+			return inProgress;
 		}
 	}
 
