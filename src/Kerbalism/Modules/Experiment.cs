@@ -145,6 +145,7 @@ namespace KERBALISM
 			ResourceDefs = ParseResources(resources);
 			Requirements = new ExperimentRequirements(requires);
 			operator_cs = string.IsNullOrEmpty(crew_operate) ? null : new CrewSpecs(crew_operate);
+			reset_cs = CrewSpecs.IsEnabled(crew_reset) ? new CrewSpecs(crew_reset) : null;
 		}
 
 		public override void OnLoad(ConfigNode node)
@@ -158,7 +159,7 @@ namespace KERBALISM
 
 			base.OnLoad(node);
 
-			if (!string.IsNullOrEmpty(crew_reset) && !node.HasValue(nameof(recordedSituationId)))
+			if (CrewSpecs.IsEnabled(crew_reset) && !node.HasValue(nameof(recordedSituationId)))
 				recordedSituationId = LegacyRecordingId(node, status);
 		}
 
@@ -174,7 +175,7 @@ namespace KERBALISM
 
 		private int GetOrMigrateRecordedSituation(ProtoPartModuleSnapshot module, ExpStatus savedStatus)
 		{
-			if (string.IsNullOrEmpty(crew_reset)) return NoRecordedSituation;
+			if (reset_cs == null) return NoRecordedSituation;
 			if (int.TryParse(module.moduleValues.GetValue(nameof(recordedSituationId)), out int id)) return id;
 
 			id = LegacyRecordingId(module.moduleValues, savedStatus);
@@ -214,8 +215,6 @@ namespace KERBALISM
 
 			ParseRecordingConfig();
 
-			if (!string.IsNullOrEmpty(crew_reset))
-				reset_cs = new CrewSpecs(crew_reset);
 			if (!string.IsNullOrEmpty(crew_prepare))
 				prepare_cs = new CrewSpecs(crew_prepare);
 
@@ -563,7 +562,7 @@ namespace KERBALISM
 				return 0.0;
 			}
 
-			bool requiresReset = !string.IsNullOrEmpty(prefab.crew_reset);
+			bool requiresReset = prefab.reset_cs != null;
 			if (requiresReset && recordedSituationId != NoRecordedSituation && recordedSituationId != situationId)
 			{
 				mainIssue = Local.Module_Experiment_issue3;//"reset required"
