@@ -144,8 +144,9 @@ namespace KERBALISM
 		{
 			ResourceDefs = ParseResources(resources);
 			Requirements = new ExperimentRequirements(requires);
-			operator_cs = string.IsNullOrEmpty(crew_operate) ? null : new CrewSpecs(crew_operate);
+			// "false" disables resets, while crew_operate = false requires an uncrewed vessel.
 			reset_cs = CrewSpecs.IsEnabled(crew_reset) ? new CrewSpecs(crew_reset) : null;
+			operator_cs = string.IsNullOrEmpty(crew_operate) ? null : new CrewSpecs(crew_operate);
 		}
 
 		public override void OnLoad(ConfigNode node)
