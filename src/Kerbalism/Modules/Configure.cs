@@ -54,6 +54,11 @@ namespace KERBALISM
 		CrewSpecs reconfigure_cs;                                 // in-flight reconfiguration crew specs
 		Dictionary<int, int> changes;                             // store 'deferred' changes to avoid problems with unity gui
 		HashSet<int> expanded_slots;                              // per-slot dropdown expansion state
+		bool filters_open;                                        // dropdown filter: section expanded
+		HashSet<object>[] option_filters = NewFilters();          // dropdown filter: ids of the active tags, per group
+		Dictionary<ConfigureSetup, SetupTags> setup_tags = new Dictionary<ConfigureSetup, SetupTags>(); // dropdown filter: tags of each setup
+		List<FilterTag>[] filter_tags;                            // dropdown filter: tags to show, per group
+		List<ConfigureSetup> filter_tags_source;                  // dropdown filter: unlocked setups that filter_tags was built from
 		HashSet<string> vessel_experiment_ids;                    // experiment ids selected by other Configure modules
 
 		// used to avoid infinite recursion when dealing with symmetry group
@@ -505,7 +510,11 @@ namespace KERBALISM
 			if (UI.window.IsCurrentRefreshTarget(Window_body))
 				UI.window.Close();
 			else
+			{
+				filters_open = false;
+				ClearFilters();
 				UI.Open(Window_body);
+			}
 		}
 
 
@@ -669,6 +678,10 @@ namespace KERBALISM
 					Render_panel(p, lockedSetup, selected_i, -1);
 			}
 
+			// only while choosing a setup
+			if (expandedSlot >= 0)
+				Render_filters(p);
+
 			// set metadata
 			p.Title(Lib.BuildString(Local.Module_Configure , " " , "<color=#cccccc>", Lib.Ellipsis(Localizer.Format(title), Styles.ScaleStringLength(40)), "</color>"));//Configure
 			p.Width(Styles.ScaleWidthFloat(300.0f));
@@ -723,6 +736,7 @@ namespace KERBALISM
 					ConfigureSetup option = unlocked[i];
 					bool isCurrent = i == setup_i;
 					if (!isCurrent && IsNoneName(option.name) && i != canonicalNoneIndex) continue;
+					if (!isCurrent && !IsNoneName(option.name) && !MatchesFilters(option, option_filters)) continue;
 
 					int capturedIndex = i;
 					string optionTitle = Lib.Ellipsis(Localizer.Format(option.title), Styles.ScaleStringLength(60));
@@ -745,6 +759,382 @@ namespace KERBALISM
 				p.AddContent(det.label, det.value);
 			}
 		}
+
+		#region dropdown filters
+
+		// filter groups. Tags are OR'ed inside a group, groups are AND'ed together.
+		const int FILTER_CREW = 0;
+		const int FILTER_SITUATION = 1;
+		const int FILTER_BIOME = 2;
+		const int FILTER_BODY = 3;
+		const int FILTER_REQUIRE = 4;
+		const int FILTER_COUNT = 5;
+
+		// Tags are matched by typed id, never by label : different tags can share the same localized label.
+		// - crew      : CrewTag
+		// - situation : ScienceSituation or VirtualBiome
+		// - biome     : BiomeTag
+		// - body      : AnyBodyTag or ExperimentInfo.BodyConditions.BodyCondition
+		// - require   : ExperimentRequirements.Require
+		enum CrewTag { Required, NotRequired }
+		enum BiomeTag { Specific, Global }
+		enum AnyBodyTag { AnyBody }
+
+		/// <summary>a tag of the filter bar</summary>
+		sealed class FilterTag
+		{
+			public object id;
+			public string label;
+			public int order;
+		}
+
+		/// <summary>what the filters need to know about a setup</summary>
+		sealed class SetupTags
+		{
+			public object crew; // null if the setup has no experiment
+			public readonly HashSet<object> requires = new HashSet<object>();
+			public readonly List<ExperimentTags> experiments = new List<ExperimentTags>();
+		}
+
+		/// <summary>a situation of an experiment, and the bodies where the experiment can be done in that situation</summary>
+		sealed class SituationTags
+		{
+			public readonly object situation;
+			public readonly object biome; // null for a biome specific situation on bodies that don't have biomes
+			readonly List<CelestialBody> bodies;
+			readonly bool anyBody;
+			readonly Dictionary<object, bool> bodyMatches = new Dictionary<object, bool>();
+
+			public SituationTags(object situation, object biome, List<CelestialBody> bodies, bool anyBody)
+			{
+				this.situation = situation;
+				this.biome = biome;
+				this.bodies = bodies;
+				this.anyBody = anyBody;
+			}
+
+			public bool Matches(HashSet<object>[] filters)
+			{
+				if (filters[FILTER_SITUATION].Count > 0 && !filters[FILTER_SITUATION].Contains(situation))
+					return false;
+				if (filters[FILTER_BIOME].Count > 0 && !filters[FILTER_BIOME].Contains(biome))
+					return false;
+				if (filters[FILTER_BODY].Count == 0)
+					return true;
+
+				foreach (object tag in filters[FILTER_BODY])
+					if (MatchesBody(tag))
+						return true;
+
+				return false;
+			}
+
+			// cached, the bodies don't change
+			bool MatchesBody(object tag)
+			{
+				if (!bodyMatches.TryGetValue(tag, out bool match))
+				{
+					match = tag is ExperimentInfo.BodyConditions.BodyCondition condition
+						? bodies.Exists(condition.TestCondition)
+						: anyBody;
+					bodyMatches[tag] = match;
+				}
+				return match;
+			}
+		}
+
+		/// <summary>
+		/// Situations, biomes and bodies of an experiment. They only make sense together, so they are matched together.
+		/// The possible combinations are the ones for which ScienceDB creates subjects.
+		/// </summary>
+		sealed class ExperimentTags
+		{
+			readonly ExperimentInfo info;
+
+			public readonly List<SituationTags> situations = new List<SituationTags>();
+
+			public bool HasBodyRestrictions => !info.IgnoreBodyRestrictions && info.ExpBodyConditions.HasConditions;
+
+			public IEnumerable<ExperimentInfo.BodyConditions.BodyCondition> AllowedConditions => info.ExpBodyConditions.AllowedConditions;
+
+			public ExperimentTags(ExperimentInfo info)
+			{
+				this.info = info;
+				foreach (ScienceSituation situation in ScienceSituationUtils.BitMaskToSituations(info.SituationMask))
+				{
+					List<CelestialBody> bodies = FlightGlobals.Bodies.FindAll(body => info.IgnoreBodyRestrictions
+						|| (info.ExpBodyConditions.IsBodyAllowed(body) && situation.IsAvailableOnBody(body)));
+
+					// virtual biomes have priority over the body biomes
+					if (situation.IsVirtualBiomesRelevantForExperiment(info))
+					{
+						AddSituation(situation, BiomeTag.Global, bodies.FindAll(body => info.VirtualBiomes.Exists(biome => biome.IsAvailableOnBody(body))));
+
+						// NoBiome is the situation itself, not a place
+						foreach (VirtualBiome virtualBiome in info.VirtualBiomes)
+							if (virtualBiome != VirtualBiome.NoBiome)
+								AddSituation(virtualBiome, BiomeTag.Global, bodies.FindAll(body => virtualBiome.IsAvailableOnBody(body)));
+					}
+					else if (situation.IsBodyBiomesRelevantForExperiment(info))
+					{
+						AddSituation(situation, BiomeTag.Specific, bodies.FindAll(HasBiomes));
+						AddSituation(situation, null, bodies.FindAll(body => !HasBiomes(body)));
+					}
+					else
+					{
+						AddSituation(situation, BiomeTag.Global, bodies);
+					}
+				}
+			}
+
+			void AddSituation(object situation, object biome, List<CelestialBody> bodies)
+			{
+				if (bodies.Count > 0)
+					situations.Add(new SituationTags(situation, biome, bodies, !HasBodyRestrictions));
+			}
+
+			static bool HasBiomes(CelestialBody body) => body.BiomeMap != null && body.BiomeMap.Attributes.Length > 1;
+
+			public bool Matches(HashSet<object>[] filters)
+			{
+				// a single situation has to satisfy all the filters
+				foreach (SituationTags situation in situations)
+					if (situation.Matches(filters))
+						return true;
+
+				return false;
+			}
+		}
+
+		static HashSet<object>[] NewFilters()
+		{
+			HashSet<object>[] filters = new HashSet<object>[FILTER_COUNT];
+			for (int g = 0; g < FILTER_COUNT; g++) filters[g] = new HashSet<object>();
+			return filters;
+		}
+
+		static string FilterGroupTitle(int group)
+		{
+			switch (group)
+			{
+				case FILTER_CREW: return Local.Configure_filter_crew;//"crew"
+				case FILTER_SITUATION: return Local.Configure_filter_situation;//"situation"
+				case FILTER_BIOME: return Local.Configure_filter_biomes;//"biomes"
+				case FILTER_BODY: return Local.Configure_filter_bodies;//"bodies"
+				default: return Local.Configure_filter_requires;//"requires"
+			}
+		}
+
+		void ClearFilters()
+		{
+			foreach (HashSet<object> filter in option_filters) filter.Clear();
+		}
+
+		int ActiveFilterCount()
+		{
+			int count = 0;
+			foreach (HashSet<object> filter in option_filters)
+				count += filter.Count;
+			return count;
+		}
+
+		/// <summary>tags of a setup, from the experiments it enables. Cached, the setup definitions don't change.</summary>
+		SetupTags GetSetupTags(ConfigureSetup setup)
+		{
+			if (setup_tags.TryGetValue(setup, out SetupTags tags))
+				return tags;
+
+			tags = new SetupTags();
+			bool hasExperiment = false;
+			bool needCrew = false;
+			foreach (ConfigureModule cm in setup.modules)
+			{
+				if (cm.type != nameof(Experiment) || !(Find_module(cm) is Experiment experiment))
+					continue;
+
+				hasExperiment = true;
+				if (new CrewSpecs(experiment.crew_operate).enabled || new CrewSpecs(experiment.crew_prepare).enabled)
+					needCrew = true;
+
+				foreach (ExperimentRequirements.RequireDef req in new ExperimentRequirements(experiment.requires).Requires)
+				{
+					if (req.require == ExperimentRequirements.Require.CrewMin)
+						needCrew = true;
+					tags.requires.Add(req.require);
+				}
+
+				ExperimentInfo expInfo = ScienceDB.GetExperimentInfo(experiment.experiment_id);
+				if (expInfo != null)
+					tags.experiments.Add(new ExperimentTags(expInfo));
+			}
+
+			if (hasExperiment)
+				tags.crew = needCrew ? CrewTag.Required : CrewTag.NotRequired;
+
+			setup_tags[setup] = tags;
+			return tags;
+		}
+
+		/// <summary>true if the setup has one of the tags of every non-empty group. Used for both the results and the tag counts.</summary>
+		bool MatchesFilters(ConfigureSetup setup, HashSet<object>[] filters)
+		{
+			bool filterExperiments = filters[FILTER_SITUATION].Count > 0 || filters[FILTER_BIOME].Count > 0 || filters[FILTER_BODY].Count > 0;
+			if (!filterExperiments && filters[FILTER_CREW].Count == 0 && filters[FILTER_REQUIRE].Count == 0)
+				return true;
+
+			SetupTags tags = GetSetupTags(setup);
+			if (filters[FILTER_CREW].Count > 0 && !filters[FILTER_CREW].Contains(tags.crew))
+				return false;
+			if (filters[FILTER_REQUIRE].Count > 0 && !filters[FILTER_REQUIRE].Overlaps(tags.requires))
+				return false;
+			if (!filterExperiments)
+				return true;
+
+			foreach (ExperimentTags experiment in tags.experiments)
+				if (experiment.Matches(filters))
+					return true;
+
+			return false;
+		}
+
+		/// <summary>amount of unlocked setups matching the filters</summary>
+		int CountMatches(HashSet<object>[] filters)
+		{
+			int count = 0;
+			foreach (ConfigureSetup setup in unlocked)
+				if (!IsNoneName(setup.name) && MatchesFilters(setup, filters))
+					count++;
+			return count;
+		}
+
+		/// <summary>build the tags of the unlocked setups. Only the tags that tell setups apart are kept.</summary>
+		void UpdateFilterTags()
+		{
+			// the list is replaced every time the setups are configured
+			if (filter_tags_source == unlocked)
+				return;
+			filter_tags_source = unlocked;
+
+			Dictionary<object, FilterTag>[] found = new Dictionary<object, FilterTag>[FILTER_COUNT];
+			for (int g = 0; g < FILTER_COUNT; g++) found[g] = new Dictionary<object, FilterTag>();
+
+			void AddTag(int group, object id, string label, int order)
+			{
+				if (!string.IsNullOrEmpty(label) && !found[group].ContainsKey(id))
+					found[group].Add(id, new FilterTag { id = id, label = label, order = order });
+			}
+
+			int options = 0;
+			foreach (ConfigureSetup setup in unlocked)
+			{
+				if (IsNoneName(setup.name))
+					continue;
+
+				options++;
+				SetupTags tags = GetSetupTags(setup);
+
+				if (tags.crew is CrewTag crew)
+					AddTag(FILTER_CREW, crew, crew == CrewTag.Required ? Local.Configure_filter_crewed : Local.Configure_filter_uncrewed, (int)crew);//"crew required" / "no crew"
+
+				foreach (object require in tags.requires)
+					AddTag(FILTER_REQUIRE, require, ExperimentRequirements.ReqName((ExperimentRequirements.Require)require).Trim(), 0);
+
+				foreach (ExperimentTags experiment in tags.experiments)
+				{
+					foreach (SituationTags tag in experiment.situations)
+					{
+						if (tag.situation is ScienceSituation situation)
+							AddTag(FILTER_SITUATION, situation, situation.Title(), Array.IndexOf(ScienceSituationUtils.validSituations, situation));
+						else if (tag.situation is VirtualBiome virtualBiome)
+							AddTag(FILTER_SITUATION, virtualBiome, virtualBiome.Title(), 100 + Array.IndexOf(ScienceSituationUtils.validVirtualBiomes, virtualBiome));
+
+						if (tag.biome is BiomeTag biome)
+							AddTag(FILTER_BIOME, biome, biome == BiomeTag.Specific ? Local.Configure_filter_biomespecific : Local.Configure_filter_global, (int)biome);//"biome specific" / "global"
+					}
+
+					if (!experiment.HasBodyRestrictions)
+						AddTag(FILTER_BODY, AnyBodyTag.AnyBody, Local.Configure_filter_anybody, 0);//"any body"
+					else
+						foreach (ExperimentInfo.BodyConditions.BodyCondition condition in experiment.AllowedConditions)
+							AddTag(FILTER_BODY, condition, condition.Title, 1);
+				}
+			}
+
+			filter_tags = new List<FilterTag>[FILTER_COUNT];
+			HashSet<object>[] single = NewFilters();
+			for (int g = 0; g < FILTER_COUNT; g++)
+			{
+				List<FilterTag> shown = new List<FilterTag>();
+				foreach (FilterTag tag in found[g].Values)
+				{
+					single[g].Add(tag.id);
+					int matches = CountMatches(single);
+					single[g].Clear();
+					if (matches > 0 && matches < options)
+						shown.Add(tag);
+				}
+
+				shown.Sort((a, b) => a.order != b.order
+					? a.order.CompareTo(b.order)
+					: string.Compare(a.label, b.label, StringComparison.CurrentCultureIgnoreCase));
+				filter_tags[g] = shown;
+
+				// a filter that isn't shown anymore can't be disabled
+				option_filters[g].RemoveWhere(id => !shown.Exists(tag => tag.id.Equals(id)));
+			}
+		}
+
+		/// <summary>
+		/// Add the filter bar for the expanded dropdown, unless no tag tells the available setups apart.
+		/// The count of each tag is the amount of setups it would show given the active filters of the other groups.
+		/// </summary>
+		void Render_filters(Panel p)
+		{
+			UpdateFilterTags();
+			if (Array.TrueForAll(filter_tags, tags => tags.Count == 0))
+				return;
+
+			p.SetFilterBar(Local.Configure_filter_title, filters_open, () => filters_open = !filters_open,//"filters"
+				ActiveFilterCount(), Local.Configure_filter_clear,//"clear filters"
+				() => { ClearFilters(); UI.window.ResetScroll(); });
+
+			if (!filters_open)
+				return;
+
+			for (int g = 0; g < FILTER_COUNT; g++)
+			{
+				if (filter_tags[g].Count == 0)
+					continue;
+
+				HashSet<object> active = option_filters[g];
+				HashSet<object>[] single = (HashSet<object>[])option_filters.Clone();
+				single[g] = new HashSet<object>();
+
+				p.AddFilterGroup(FilterGroupTitle(g));
+				foreach (FilterTag tag in filter_tags[g])
+				{
+					single[g].Add(tag.id);
+					int count = CountMatches(single);
+					single[g].Clear();
+
+					object id = tag.id;
+					bool isOn = active.Contains(id);
+					Action click = null;
+					if (isOn || count > 0)
+					{
+						click = () =>
+						{
+							if (!active.Remove(id))
+								active.Add(id);
+							UI.window.ResetScroll();
+						};
+					}
+					p.AddFilterTag(tag.label, count, isOn, click);
+				}
+			}
+		}
+
+		#endregion
 
 		void Toggle_expansion(int slot)
 		{

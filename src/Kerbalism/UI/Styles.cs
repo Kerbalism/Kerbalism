@@ -189,6 +189,46 @@ namespace KERBALISM
 				stretchHeight = true
 			};
 
+			// one row of filter tags
+			filter_row = new GUIStyle
+			{
+				stretchWidth = true,
+				fixedHeight = ScaleFloat(18.0f)
+			};
+
+			// filter group title, cyan bold like the configure details titles
+			filter_group = new GUIStyle(HighLogic.Skin.label)
+			{
+				richText = true,
+				wordWrap = false,
+				fontSize = ScaleInteger(11),
+				fontStyle = FontStyle.Bold,
+				alignment = TextAnchor.MiddleLeft,
+				fixedHeight = ScaleFloat(16.0f),
+				padding = new RectOffset(0, 0, 0, 0),
+				margin = new RectOffset(0, 0, ScaleInteger(1), ScaleInteger(1)),
+				normal = { textColor = new Color(0.0f, 1.0f, 1.0f, 1.0f) }
+			};
+
+			// filter tag, inactive
+			filter_tag = new GUIStyle(HighLogic.Skin.label)
+			{
+				richText = true,
+				wordWrap = false,
+				fontSize = ScaleInteger(11),
+				alignment = TextAnchor.MiddleCenter,
+				fixedHeight = ScaleFloat(16.0f),
+				padding = new RectOffset(ScaleInteger(5), ScaleInteger(5), 0, 0),
+				margin = new RectOffset(ScaleInteger(1), ScaleInteger(1), ScaleInteger(1), ScaleInteger(1)),
+				normal = { textColor = Color.white }
+			};
+
+			// filter tag, active
+			filter_tag_on = new GUIStyle(filter_tag)
+			{
+				normal = { textColor = Color.white, background = blackBackground }
+			};
+
 			smallStationHead = new GUIStyle(HighLogic.Skin.label)
 			{
 				fontSize = ScaleInteger(12)
@@ -229,6 +269,7 @@ namespace KERBALISM
 			vertical_scrollbar.normal.background = blackBackground;
 			tooltip.normal.background = blackBackground;
 			message.normal.background = blackBackground;
+			filter_tag_on.normal.background = blackBackground;
 		}
 
 		public static int ScaleInteger(int val)
@@ -283,5 +324,9 @@ namespace KERBALISM
 		public static GUIStyle smallStationHead;
 		public static GUIStyle smallStationText;
 		public static GUIStyle message;
+		public static GUIStyle filter_row;                // filter bar row of tags
+		public static GUIStyle filter_group;              // filter bar group title
+		public static GUIStyle filter_tag;                // filter bar tag
+		public static GUIStyle filter_tag_on;             // filter bar active tag
 	}
 } // KERBALISM

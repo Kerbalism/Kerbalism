@@ -517,6 +517,9 @@ namespace KERBALISM
 				return isAllowed;
 			}
 
+			/// <summary>the "BodyAllowed" conditions</summary>
+			public IEnumerable<BodyCondition> AllowedConditions => bodiesAllowed;
+
 			public void AddTo(Specifics specs)
 			{
 				if (bodiesAllowed.Count > 0)
@@ -572,10 +575,14 @@ namespace KERBALISM
 				return sb.ToString();
 			}
 
-			private abstract class BodyCondition
+			public abstract class BodyCondition
 			{
 				public abstract bool TestCondition(CelestialBody body);
 				public abstract string Title { get; }
+
+				// every experiment has its own instances : two conditions are equal if they test the same thing
+				public override bool Equals(object obj) => obj != null && obj.GetType() == GetType();
+				public override int GetHashCode() => GetType().GetHashCode();
 			}
 
 			private class Atmospheric : BodyCondition
@@ -644,6 +651,8 @@ namespace KERBALISM
 				public override bool TestCondition(CelestialBody body) => body.name == this.body.name;
 				public override string Title => Lib.BodyDisplayName(body);
 				public SpecificBody(CelestialBody body) { this.body = body; }
+				public override bool Equals(object obj) => obj is SpecificBody other && other.body.name == body.name;
+				public override int GetHashCode() => body.name.GetHashCode();
 			}
 		}
 	}

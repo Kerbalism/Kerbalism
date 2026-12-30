@@ -38,6 +38,46 @@ namespace KERBALISM
 			min_width = Styles.ScaleWidthFloat(280.0f);
 			scroll_only_on_overflow = false;
 			paneltype = PanelType.unknown;
+			filter = null;
+		}
+
+		/// <summary>
+		/// Show a collapsible filter section above the scroll view: a section-like header that toggles it, then
+		/// the groups and tags added with AddFilterGroup() / AddFilterTag().
+		/// activeCount is shown in the header, 0 hides the clear button.
+		/// </summary>
+		public void SetFilterBar(string title, bool expanded, Action onToggle, int activeCount, string clearTooltip, Action onClear)
+		{
+			filter = new FilterBar
+			{
+				title = title,
+				expanded = expanded,
+				onToggle = onToggle,
+				activeCount = activeCount,
+				clearTooltip = clearTooltip,
+				onClear = onClear
+			};
+		}
+
+		public void AddFilterGroup(string title)
+		{
+			filter?.groups.Add(new FilterGroup { title = title });
+		}
+
+		/// <summary>Add a tag to the last filter group. A null click shows the tag as unavailable.</summary>
+		public void AddFilterTag(string label, int count, bool isOn, Action click)
+		{
+			if (filter == null || filter.groups.Count == 0) return;
+
+			string text;
+			if (isOn)
+				text = Lib.BuildString(Lib.Color(label, Lib.Kolor.Green, true), " ", Lib.Color(count.ToString(), Lib.Kolor.LightGrey));
+			else if (click != null)
+				text = Lib.BuildString(label, " ", Lib.Color(count.ToString(), Lib.Kolor.LightGrey));
+			else
+				text = Lib.Color(Lib.BuildString(label, " ", count.ToString()), Lib.Kolor.DarkGrey);
+
+			filter.groups[filter.groups.Count - 1].tags.Add(new FilterTag { text = text, isOn = isOn, click = click, width = -1f });
 		}
 
 		public void AddHeader(string label, string tooltip = "", Action click = null)
@@ -157,6 +197,8 @@ namespace KERBALISM
 		/// <summary>Render section titles explicitly pinned above the panel scroll view.</summary>
 		public void RenderPinned()
 		{
+			if (filter != null) RenderFilterBar();
+
 			foreach (Section section in sections)
 				if (section.pin) RenderSectionTitle(section);
 		}
@@ -271,6 +313,115 @@ namespace KERBALISM
 			}
 		}
 
+		void RenderFilterBar()
+		{
+			// header, same look as the section titles. The empty left icon keeps the title centered.
+			GUILayout.BeginHorizontal(Styles.section_container);
+			GUILayout.Label(Textures.empty, Styles.left_icon);
+			string headerTitle = filter.activeCount > 0
+				? Lib.BuildString(filter.title, " ", Lib.Color(Lib.BuildString("(", filter.activeCount.ToString(), ")"), Lib.Kolor.Green, true))
+				: filter.title;
+			GUILayout.Label(Lib.BuildString(headerTitle, filter.expanded ? "  ▲" : "  ▼"), Styles.section_text);
+			bool clearClicked = false;
+			if (filter.activeCount > 0)
+			{
+				GUILayout.Label(new GUIContent(Textures.close, filter.clearTooltip), Styles.right_icon);
+				clearClicked = Lib.IsClicked();
+				if (clearClicked)
+				{
+					callbacks.Add(filter.onClear);
+					Event.current.Use();
+				}
+			}
+			else
+			{
+				GUILayout.Label(Textures.empty, Styles.right_icon);
+			}
+			GUILayout.EndHorizontal();
+			if (!clearClicked && Event.current.type == EventType.MouseDown && Event.current.button == 0
+				&& GUILayoutUtility.GetLastRect().Contains(Event.current.mousePosition))
+			{
+				callbacks.Add(filter.onToggle);
+				Event.current.Use();
+			}
+
+			if (!filter.expanded)
+				return;
+
+			// tag rows: group title on the left, tags wrapping in the remaining width
+			float labelWidth = FilterLabelWidth();
+			float available = FilterTagsWidth();
+			foreach (FilterGroup g in filter.groups)
+			{
+				if (g.tags.Count == 0) continue;
+
+				float x = 0f;
+				GUILayout.BeginHorizontal(Styles.filter_row);
+				GUILayout.Label(g.title, Styles.filter_group, GUILayout.Width(labelWidth));
+				foreach (FilterTag t in g.tags)
+				{
+					float w = TagWidth(t);
+					if (x > 0f && x + w > available)
+					{
+						GUILayout.FlexibleSpace();
+						GUILayout.EndHorizontal();
+						GUILayout.BeginHorizontal(Styles.filter_row);
+						GUILayout.Label(string.Empty, Styles.filter_group, GUILayout.Width(labelWidth));
+						x = 0f;
+					}
+
+					GUILayout.Label(t.text, t.isOn ? Styles.filter_tag_on : Styles.filter_tag, GUILayout.Width(w - Styles.filter_tag.margin.horizontal));
+					if (t.click != null)
+					{
+						Rect r = GUILayoutUtility.GetLastRect();
+						if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && r.Contains(Event.current.mousePosition))
+						{
+							callbacks.Add(t.click);
+							Event.current.Use();
+						}
+						else if (Event.current.type == EventType.Repaint && r.Contains(Event.current.mousePosition))
+						{
+							// same hover highlight as the selectable rows
+							Color previousColor = GUI.color;
+							GUI.color = new Color(1.0f, 1.0f, 1.0f, 0.12f);
+							GUI.DrawTexture(r, Texture2D.whiteTexture);
+							GUI.color = previousColor;
+						}
+					}
+					x += w;
+				}
+				GUILayout.FlexibleSpace();
+				GUILayout.EndHorizontal();
+			}
+			GUILayout.Space(Styles.ScaleFloat(6.0f));
+		}
+
+		float FilterLabelWidth() => Styles.ScaleWidthFloat(62.0f);
+
+		float FilterTagsWidth() => min_width - Styles.win.padding.horizontal - FilterLabelWidth() - Styles.ScaleWidthFloat(4.0f);
+
+		/// <summary>width of a tag including its margins</summary>
+		static float TagWidth(FilterTag t)
+		{
+			if (t.width < 0f)
+				t.width = Styles.filter_tag.CalcSize(new GUIContent(t.text)).x + Styles.filter_tag.margin.horizontal;
+			return t.width;
+		}
+
+		int FilterRowCount(FilterGroup g)
+		{
+			float available = FilterTagsWidth();
+			int rows = 1;
+			float x = 0f;
+			foreach (FilterTag t in g.tags)
+			{
+				float w = TagWidth(t);
+				if (x > 0f && x + w > available) { rows++; x = 0f; }
+				x += w;
+			}
+			return rows;
+		}
+
 		void RenderSectionTitle(Section section)
 		{
 			GUILayout.BeginHorizontal(Styles.section_container);
@@ -300,6 +451,17 @@ namespace KERBALISM
 			float h = 0.0f;
 
 			h += Styles.ScaleFloat((float)headers.Count * 27.0f);
+
+			if (filter != null)
+			{
+				h += Styles.section_container.fixedHeight + Styles.section_container.margin.vertical;
+				if (filter.expanded)
+				{
+					h += Styles.ScaleFloat(6.0f);
+					foreach (FilterGroup g in filter.groups)
+						if (g.tags.Count > 0) h += FilterRowCount(g) * Styles.filter_row.fixedHeight;
+				}
+			}
 
 			foreach (Section p in sections)
 			{
@@ -437,5 +599,31 @@ namespace KERBALISM
 		float min_width;         // metadata stored in panel
 		bool scroll_only_on_overflow; // opt-in: scroll only when screen height is exceeded
 		public PanelType paneltype;
+		FilterBar filter;        // optional filter bar rendered above the scroll view
+
+		sealed class FilterBar
+		{
+			public string title;
+			public bool expanded;
+			public Action onToggle;
+			public int activeCount;
+			public string clearTooltip;
+			public Action onClear;
+			public List<FilterGroup> groups = new List<FilterGroup>();
+		}
+
+		sealed class FilterGroup
+		{
+			public string title;
+			public List<FilterTag> tags = new List<FilterTag>();
+		}
+
+		sealed class FilterTag
+		{
+			public string text;
+			public bool isOn;
+			public Action click;
+			public float width;
+		}
 	}
 } // KERBALISM
