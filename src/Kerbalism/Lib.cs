@@ -671,7 +671,7 @@ namespace KERBALISM
 			if (variants.Length > variant) txt = variants[variant];
 
 			// macro expansion
-			string v_name = v != null ? (v.isEVA ? "EVA" : v.vesselName) : "";
+			string v_name = v != null ? (v.isEVA ? "EVA" : VesselDisplayName(v)) : "";
 			string c_name = c != null ? c.name : "";
 			return txt
 			  .Replace("@", "\n")
@@ -1737,6 +1737,26 @@ namespace KERBALISM
 		#endregion
 
 		#region VESSEL
+		/// <summary>Get the vessel's localized display name without changing its saved name.</summary>
+		public static string VesselDisplayName(Vessel vessel)
+		{
+			string name = vessel?.vesselName;
+			return IsLocalizedName(name) ? vessel.GetDisplayName() : name ?? string.Empty;
+		}
+
+		/// <summary>Resolve a name supplied by a communications provider without a Vessel object.</summary>
+		internal static string VesselDisplayName(string name)
+		{
+			return IsLocalizedName(name) ? Localizer.Format(name) : name ?? string.Empty;
+		}
+
+		// KSP also expands escape sequences in literal names. Only format registered tags.
+		private static bool IsLocalizedName(string name)
+		{
+			return !string.IsNullOrEmpty(name) && name[0] == '#' && Localizer.Instance != null
+				&& Localizer.TryGetStringByTag(name, out _);
+		}
+
 		///<summary>return true if landed somewhere</summary>
 		public static bool Landed(Vessel v)
 		{

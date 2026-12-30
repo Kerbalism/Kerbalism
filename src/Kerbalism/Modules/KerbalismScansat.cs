@@ -84,7 +84,7 @@ namespace KERBALISM
 						IsScanning = SCANsat.IsScanning(scanner);
 						power_disabled = true;
 						if (vd.cfg_ec)
-							Message.Post(Local.Scansat_sensordisabled.Format("<b>" + vessel.vesselName + "</b>"));
+							Message.Post(Local.Scansat_sensordisabled.Format("<b>" + Lib.VesselDisplayName(vessel) + "</b>"));
 					}
 					else
 					{
@@ -107,7 +107,7 @@ namespace KERBALISM
 					{
 						storage_disabled = false;
 						if (vd.cfg_ec)
-							Message.Post(Local.Scansat_sensorresumed.Format("<b>" + vessel.vesselName + "</b>"));
+							Message.Post(Local.Scansat_sensorresumed.Format("<b>" + Lib.VesselDisplayName(vessel) + "</b>"));
 					}
 				}
 			}
@@ -119,7 +119,7 @@ namespace KERBALISM
 				{
 					power_disabled = false;
 					if (vd.cfg_ec)
-						Message.Post(Local.Scansat_sensorresumed.Format("<b>" + vessel.vesselName + "</b>"));
+						Message.Post(Local.Scansat_sensorresumed.Format("<b>" + Lib.VesselDisplayName(vessel) + "</b>"));
 				}
 			}
 
@@ -169,7 +169,7 @@ namespace KERBALISM
 						powerDisabled = true;
 						insufficientPower = true;
 						if (vd.cfg_ec)
-							Message.Post(Local.Scansat_sensordisabled.Format("<b>" + vessel.vesselName + "</b>"));
+							Message.Post(Local.Scansat_sensordisabled.Format("<b>" + Lib.VesselDisplayName(vessel) + "</b>"));
 					}
 					else
 					{
@@ -191,7 +191,7 @@ namespace KERBALISM
 					isScanning = true;
 					storageDisabled = false;
 					if (vd.cfg_ec)
-						Message.Post(Local.Scansat_sensorresumed.Format("<b>" + vessel.vesselName + "</b>"));
+						Message.Post(Local.Scansat_sensorresumed.Format("<b>" + Lib.VesselDisplayName(vessel) + "</b>"));
 				}
 			}
 			else if (powerDisabled && (prefab.ec_rate <= double.Epsilon || ec.Level >= 0.25))
@@ -201,7 +201,7 @@ namespace KERBALISM
 					isScanning = true;
 					powerDisabled = false;
 					if (vd.cfg_ec)
-						Message.Post(Local.Scansat_sensorresumed.Format("<b>" + vessel.vesselName + "</b>"));
+						Message.Post(Local.Scansat_sensorresumed.Format("<b>" + Lib.VesselDisplayName(vessel) + "</b>"));
 				}
 			}
 
@@ -243,7 +243,7 @@ namespace KERBALISM
 				if (vd.cfg_ec)
 					Message.Post(
 						Lib.Color(Local.Scansat_Scannerhalted, Lib.Kolor.Red, true),
-						Local.Scansat_Scannerhalted_text.Format("<b>" + vessel.vesselName + "</b>"));
+						Local.Scansat_Scannerhalted_text.Format("<b>" + Lib.VesselDisplayName(vessel) + "</b>"));
 			}
 
 			Lib.Proto.Set(m, "power_disabled", powerDisabled);
@@ -345,7 +345,7 @@ namespace KERBALISM
 			if (vd.cfg_ec)
 				Message.Post(
 					Lib.Color(Local.Scansat_Scannerhalted, Lib.Kolor.Red, true),
-					Local.Scansat_Scannerhalted_text.Format("<b>" + vessel.vesselName + "</b>"));
+					Local.Scansat_Scannerhalted_text.Format("<b>" + Lib.VesselDisplayName(vessel) + "</b>"));
 		}
 
 		private static bool HasResumeDriveSpace(VesselData vd)

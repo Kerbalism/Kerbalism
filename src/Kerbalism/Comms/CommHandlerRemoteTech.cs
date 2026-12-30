@@ -48,8 +48,10 @@ namespace KERBALISM
 
 			connection.linked = RemoteTech.ConnectedToKSC(vd.VesselId);
 			connection.Status = RemoteTech.TargetsKSC(vd.VesselId) ? LinkStatus.direct_link : LinkStatus.indirect_link;
-			connection.target_name = connection.Status == LinkStatus.direct_link ? Lib.Ellipsis("DSN: " + (RemoteTech.NameTargetsKSC(vd.VesselId) ?? ""), 20) :
-				Lib.Ellipsis(RemoteTech.NameFirstHopToKSC(vd.VesselId) ?? "", 20);
+			string targetName = connection.Status == LinkStatus.direct_link
+				? "DSN: " + Lib.VesselDisplayName(RemoteTech.NameTargetsKSC(vd.VesselId))
+				: Lib.VesselDisplayName(RemoteTech.NameFirstHopToKSC(vd.VesselId));
+			connection.target_name = Lib.Ellipsis(targetName, 20);
 
 			Guid[] controlPath = null;
 			if (connection.linked) controlPath = RemoteTech.GetCommsControlPath(vd.VesselId);
@@ -96,8 +98,10 @@ namespace KERBALISM
 
 					string[] controlPoint = new string[3];
 
-					// satellite name
-					controlPoint[0] = Lib.Ellipsis(RemoteTech.GetSatelliteName(i) + " \\ " + RemoteTech.GetSatelliteName(id), 50);
+					// Resolve each endpoint before combining the names into one label.
+					string from = Lib.VesselDisplayName(RemoteTech.GetSatelliteName(i));
+					string to = Lib.VesselDisplayName(RemoteTech.GetSatelliteName(id));
+					controlPoint[0] = Lib.Ellipsis(from + " \\ " + to, 50);
 					// signal strength
 					controlPoint[1] = Lib.HumanReadablePerc(Math.Ceiling(signalStrength * 10000) / 10000, "F2");
 					// tooltip info

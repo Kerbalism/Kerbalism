@@ -114,7 +114,7 @@ namespace KERBALISM
 
 			// top header
 			KsmGuiHeader topHeader = new KsmGuiHeader(window, expInfo.Title, default, 120);
-			topHeader.TextObject.SetTooltipText(Lib.BuildString(Local.SCIENCEARCHIVE_onvessel ," ", Lib.Bold(v.vesselName), "\n", Local.SCIENCEARCHIVE_onpart , " ", Lib.Bold(partName)));//"on vessel :"on part :
+			topHeader.TextObject.SetTooltipText(Lib.BuildString(Local.SCIENCEARCHIVE_onvessel ," ", Lib.Bold(Lib.VesselDisplayName(v)), "\n", Local.SCIENCEARCHIVE_onpart , " ", Lib.Bold(partName)));//"on vessel :"on part :
 			rndVisibilityButton = new KsmGuiIconButton(topHeader, Textures.KsmGuiTexHeaderRnD, ToggleArchivePanel, Local.SCIENCEARCHIVE_showarchive);//"show science archive"
 			rndVisibilityButton.MoveAsFirstChild();
 			expInfoVisibilityButton = new KsmGuiIconButton(topHeader, Textures.KsmGuiTexHeaderInfo, ToggleExpInfo, Local.SCIENCEARCHIVE_showexperimentinfo);//"show experiment info"

@@ -485,17 +485,19 @@ namespace KERBALISM
 			}
 
 			// inform the user
+			string transferDetails = Lib.BuildString(Local.Generic_FROM, " <b>", Lib.VesselDisplayName(src), "</b> ",
+				Local.Generic_TO, " <b>", Lib.VesselDisplayName(dst), "</b>");
 			if (allMoved)
 				Message.Post
 				(
 					Lib.HumanReadableDataSize(dataAmount) + " " + Local.Science_ofdatatransfer,
-				 	Lib.BuildString(Local.Generic_FROM, " <b>", src.vesselName, "</b> ", Local.Generic_TO, " <b>", dst.vesselName, "</b>")
+					transferDetails
 				);
 			else
 				Message.Post
 				(
 					Lib.Color(Lib.BuildString(Local.HardDrive_WARNING_title), Lib.Kolor.Red, true), //"WARNING: not everything copied"
-					Lib.BuildString(Local.Generic_FROM, " <b>", src.vesselName, "</b> ", Local.Generic_TO, " <b>", dst.vesselName, "</b>")
+					transferDetails
 				);
 		}
 

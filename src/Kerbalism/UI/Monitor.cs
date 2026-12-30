@@ -201,8 +201,8 @@ namespace KERBALISM
 			// get vessel crew
 			List<ProtoCrewMember> crew = Lib.CrewList(v);
 
-			// get vessel name
-			string vessel_name = v.isEVA ? crew[0].name : v.vesselName;
+			// Stock craft can keep a localization tag in vesselName. Use the same display name for filtering and rendering.
+			string vessel_name = v.isEVA ? crew[0].name : Lib.VesselDisplayName(v);
 
 			// get body name
 			string body_name = Lib.BodyDisplayName(v.mainBody).ToUpper();

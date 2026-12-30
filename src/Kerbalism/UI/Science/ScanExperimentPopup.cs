@@ -87,7 +87,7 @@ namespace KERBALISM
 			string title = expInfo != null ? expInfo.Title : moduleOrPrefab.experimentType;
 			KsmGuiHeader topHeader = new KsmGuiHeader(window, title, default, 120);
 			topHeader.TextObject.SetTooltipText(Lib.BuildString(
-				Local.SCIENCEARCHIVE_onvessel, " ", Lib.Bold(v.vesselName), "\n",
+				Local.SCIENCEARCHIVE_onvessel, " ", Lib.Bold(Lib.VesselDisplayName(v)), "\n",
 				Local.SCIENCEARCHIVE_onpart, " ", Lib.Bold(partName)));
 
 			rndVisibilityButton = new KsmGuiIconButton(topHeader, Textures.KsmGuiTexHeaderRnD, ToggleArchivePanel, Local.SCIENCEARCHIVE_showarchive);

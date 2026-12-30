@@ -24,7 +24,7 @@ namespace KERBALISM
 			if (!vd.IsSimulated) return;
 
 			// set metadata
-			p.Title(Lib.BuildString(Lib.Ellipsis(v.vesselName, Styles.ScaleStringLength(20)), " ", Lib.Color(Local.QualityManagement_title, Lib.Kolor.LightGrey)));//"Quality Management"
+			p.Title(Lib.BuildString(Lib.Ellipsis(Lib.VesselDisplayName(v), Styles.ScaleStringLength(20)), " ", Lib.Color(Local.QualityManagement_title, Lib.Kolor.LightGrey)));//"Quality Management"
 			p.Width(Styles.ScaleWidthFloat(355.0f));
 			p.paneltype = Panel.PanelType.failures;
 

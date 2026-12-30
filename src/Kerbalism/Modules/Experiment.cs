@@ -872,7 +872,7 @@ namespace KERBALISM
 				// The same experiment must run only once on a vessel
 				if (IsExperimentRunningOnVessel(vessel, experiment_id))
 				{
-					PostMultipleRunsMessage(ExpInfo.Title, vessel.vesselName);
+					PostMultipleRunsMessage(ExpInfo.Title, Lib.VesselDisplayName(vessel));
 					return State;
 				}
 
@@ -918,7 +918,7 @@ namespace KERBALISM
 			{
 				if (IsExperimentRunningOnVessel(v, prefab.experiment_id))
 				{
-					PostMultipleRunsMessage(ScienceDB.GetExperimentInfo(prefab.experiment_id).Title, v.vesselName);
+					PostMultipleRunsMessage(ScienceDB.GetExperimentInfo(prefab.experiment_id).Title, Lib.VesselDisplayName(v));
 					{
 						ProtoSetState(v, prefab, protoModule, expState);
 						return expState;

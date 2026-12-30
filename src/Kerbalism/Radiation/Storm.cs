@@ -210,7 +210,9 @@ namespace KERBALISM
 
 		static void PostVesselMessages(Vessel v, StormData bd, CelestialBody star)
 		{
-			string vesselLabel = StormTargetLabel(v.vesselName, star);
+			if (bd.msg_storm == bd.storm_state) return;
+
+			string vesselLabel = StormTargetLabel(Lib.VesselDisplayName(v), star);
 
 			switch (bd.storm_state)
 			{
