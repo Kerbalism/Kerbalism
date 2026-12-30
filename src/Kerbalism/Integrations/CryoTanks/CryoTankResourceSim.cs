@@ -107,7 +107,8 @@ namespace KERBALISM
 				if (string.IsNullOrEmpty(fuelName))
 					continue;
 
-				double amount = Lib.Amount(cryoModule.part, fuelName, ignore_flow: true);
+				// The planner tracks only flow-enabled fuel in the vessel supply.
+				double amount = Lib.Amount(cryoModule.part, fuelName);
 				if (amount <= double.Epsilon)
 					continue;
 
