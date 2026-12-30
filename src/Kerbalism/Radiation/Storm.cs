@@ -340,7 +340,7 @@ namespace KERBALISM
 		/// <summary>Enumerate storm slots that can affect this vessel.</summary>
 		public static IEnumerable<KeyValuePair<CelestialBody, StormData>> GetAffectingStorms(Vessel v)
 		{
-			if (v == null)
+			if (!Features.SpaceWeather || v == null)
 				yield break;
 
 			if (IsInterplanetaryBody(v.mainBody))
@@ -573,14 +573,28 @@ namespace KERBALISM
 		}
 
 		/// <summary>return true if a storm is in progress</summary>
-		public static bool InProgress(Vessel v)
+		public static bool InProgress(Vessel v) => EvaluateInProgress(v, false);
+
+		/// <summary>Check for storms and optionally record system exposure during a vessel environment update.</summary>
+		internal static bool EvaluateInProgress(Vessel v, bool recordBodyExposure)
 		{
+			bool inProgress = false;
 			foreach (KeyValuePair<CelestialBody, StormData> kv in GetAffectingStorms(v))
 			{
-				if (kv.Value != null && kv.Value.EffectiveState == 2)
+				StormData data = kv.Value;
+				if (data == null || data.EffectiveState != 2)
+					continue;
+
+				if (!recordBodyExposure || IsInterplanetaryBody(v.mainBody))
 					return true;
+
+				// A vessel can arrive between body updates. Remember every active source for
+				// its end notification, excluding storms already past their actual end time.
+				inProgress = true;
+				if (data.msg_storm != 2 && data.StateAt(Planetarium.GetUniversalTime()) == 2)
+					data.msg_storm = 2;
 			}
-			return false;
+			return inProgress;
 		}
 	}
 
