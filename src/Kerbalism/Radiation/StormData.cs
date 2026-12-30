@@ -8,6 +8,33 @@ namespace KERBALISM
 
 	public class StormData
 	{
+		private bool suspended;
+
+		internal bool HasExpired(double now) => storm_time + storm_duration <= now;
+
+		// An irrelevant source can expire, but must never turn an inbound storm into a hit.
+		internal void Suspend(double now)
+		{
+			if (storm_state == 0) return;
+			if (HasExpired(now))
+				Reset();
+			else
+				suspended = true;
+		}
+
+		// The first update after expiry may already be back in range.
+		internal void Resume(double now)
+		{
+			if (!suspended) return;
+			if (HasExpired(now))
+				Reset();
+			else
+				suspended = false;
+		}
+
+		// Environment queries run before the next storm update and must not consume notifications.
+		internal bool ExpiredWhileSuspended => suspended && HasExpired(Planetarium.GetUniversalTime());
+
 		public void Reset()
 		{
 			EndStorm();
@@ -17,6 +44,7 @@ namespace KERBALISM
 		/// <summary>Clear the storm but keep the previous state until Update checks for an end notification.</summary>
 		internal void EndStorm()
 		{
+			suspended = false;
 			storm_time = 0.0;
 			storm_duration = 0.0;
 			storm_state = 0;
@@ -38,6 +66,7 @@ namespace KERBALISM
 			storm_generation = Lib.ConfigValue(node, "storm_generation", 0.0);
 			storm_state = Lib.ConfigValue(node, "storm_state", 0u);
 			msg_storm = Lib.ConfigValue(node, "msg_storm", 0u);
+			suspended = Lib.ConfigValue(node, "storm_suspended", false);
 			displayed_duration = Lib.ConfigValue(node, "displayed_duration", storm_duration);
 			display_warning = Lib.ConfigValue(node, "display_warning", true);
 		}
@@ -49,6 +78,8 @@ namespace KERBALISM
 			node.AddValue("storm_generation", storm_generation);
 			node.AddValue("storm_state", storm_state);
 			node.AddValue("msg_storm", msg_storm);
+			if (suspended)
+				node.AddValue("storm_suspended", true);
 			node.AddValue("displayed_duration", displayed_duration);
 			node.AddValue("display_warning", display_warning);
 		}

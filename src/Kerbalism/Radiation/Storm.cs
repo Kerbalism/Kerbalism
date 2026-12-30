@@ -26,6 +26,7 @@ namespace KERBALISM
 			if (!Features.SpaceWeather) return;
 
 			var now = Planetarium.GetUniversalTime();
+			bd.Resume(now);
 
 			// A large time step can cross both the end and the next generation time.
 			// Let the active storm end before reusing its slot on the next update.
@@ -74,15 +75,11 @@ namespace KERBALISM
 			AdvanceStormState(bd, now);
 		}
 
-		static void AdvanceStormState(StormData bd, double now, bool silent = false)
+		static void AdvanceStormState(StormData bd, double now)
 		{
-			if (bd.storm_time + bd.storm_duration <= now)
+			if (bd.HasExpired(now))
 			{
-				// Only a still-relevant storm should leave an end notification pending.
-				if (silent)
-					bd.Reset();
-				else
-					bd.EndStorm();
+				bd.EndStorm();
 			}
 			else if (bd.storm_time <= now)
 			{
@@ -116,7 +113,7 @@ namespace KERBALISM
 			}
 
 			// A companion can drop below the flux threshold while its storm is active.
-			// Only advance existing slots, without creating storms for distant stars.
+			// Only suspend existing slots, without creating storms for distant stars.
 			if (relevantStars.Count < Sim.suns.Count)
 			{
 				double now = Planetarium.GetUniversalTime();
@@ -124,7 +121,7 @@ namespace KERBALISM
 				{
 					if (relevantStars.Contains(sun.body)) continue;
 					if (DB.storms.TryGetValue(StormKey(body, sun.body), out StormData bd))
-						AdvanceStormState(bd, now, silent: true);
+						bd.Suspend(now);
 				}
 			}
 		}
@@ -143,7 +140,7 @@ namespace KERBALISM
 				// own storms expire silently so they aren't replayed on departure.
 				if (!IsInterplanetaryBody(v.mainBody))
 				{
-					AdvanceInactiveVesselStorms(vd, null);
+					SuspendInactiveVesselStorms(vd, null);
 					return;
 				}
 
@@ -160,6 +157,8 @@ namespace KERBALISM
 					if (vd.cfg_storm)
 						PostVesselMessages(v, bd, star);
 					bd.msg_storm = bd.storm_state;
+					if (vd.stormDataByStar.Count > 1)
+						SuspendInactiveVesselStorms(vd, new HashSet<string> { star.bodyName });
 					return;
 				}
 
@@ -180,7 +179,7 @@ namespace KERBALISM
 					bd.msg_storm = bd.storm_state;
 				}
 
-				AdvanceInactiveVesselStorms(vd, relevantKeys);
+				SuspendInactiveVesselStorms(vd, relevantKeys);
 			}
 			catch
 			{
@@ -189,16 +188,15 @@ namespace KERBALISM
 			}
 		}
 
-		static void AdvanceInactiveVesselStorms(VesselData vd, HashSet<string> relevantKeys)
+		static void SuspendInactiveVesselStorms(VesselData vd, HashSet<string> relevantKeys)
 		{
 			if (vd.stormDataByStar == null || vd.stormDataByStar.Count == 0) return;
 
 			double now = Planetarium.GetUniversalTime();
 			foreach (KeyValuePair<string, StormData> kv in vd.stormDataByStar)
 			{
-				if (kv.Value.storm_state == 0 || (relevantKeys != null && relevantKeys.Contains(kv.Key)))
-					continue;
-				AdvanceStormState(kv.Value, now, silent: true);
+				if (relevantKeys == null || !relevantKeys.Contains(kv.Key))
+					kv.Value.Suspend(now);
 			}
 		}
 
@@ -368,14 +366,15 @@ namespace KERBALISM
 						if (!IsVesselStormSun(v, vd, sunInfo))
 							continue;
 						CelestialBody star = sunInfo.SunData.body;
-						if (vd.stormDataByStar.TryGetValue(star.bodyName, out StormData data))
+						if (vd.stormDataByStar.TryGetValue(star.bodyName, out StormData data) && !data.ExpiredWhileSuspended)
 							yield return new KeyValuePair<CelestialBody, StormData>(star, data);
 					}
 				}
 				else
 				{
 					CelestialBody star = Lib.IsSun(v.mainBody) ? v.mainBody : Sim.BrightestSunAt(Lib.VesselPosition(v));
-					if (star != null && vd.stormDataByStar.TryGetValue(star.bodyName, out StormData data))
+					if (star != null && vd.stormDataByStar.TryGetValue(star.bodyName, out StormData data)
+						&& !data.ExpiredWhileSuspended)
 						yield return new KeyValuePair<CelestialBody, StormData>(star, data);
 				}
 				yield break;
@@ -387,7 +386,9 @@ namespace KERBALISM
 
 			foreach (CelestialBody star in RelevantStarsAt(planet.position, Lib.GetParentSun(planet)))
 			{
-				yield return new KeyValuePair<CelestialBody, StormData>(star, DB.Storm(StormKey(planet, star)));
+				StormData data = DB.Storm(StormKey(planet, star));
+				if (!data.ExpiredWhileSuspended)
+					yield return new KeyValuePair<CelestialBody, StormData>(star, data);
 			}
 		}
 
