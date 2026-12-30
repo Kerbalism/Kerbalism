@@ -33,15 +33,28 @@ namespace KERBALISM
 			return string.Join(", ", parts);
 		}
 
+		private string parsedTrait;
+		private string[] traitOptions;
+
+		private void ParseTraitOptions()
+		{
+			parsedTrait = trait;
+			traitOptions = trait.IndexOf(',') < 0 ? null : trait.Split(',');
+			if (traitOptions == null) return;
+
+			for (int i = 0; i < traitOptions.Length; ++i)
+				traitOptions[i] = traitOptions[i].Trim();
+		}
+
 		bool TraitMatches(string crewTrait)
 		{
-			if (trait.Length == 0) return true;
-			if (trait.IndexOf(',') < 0) return crewTrait == trait;
+			// The public trait field can also be changed by other mods.
+			if (trait != parsedTrait) ParseTraitOptions();
+			if (traitOptions == null) return trait.Length == 0 || crewTrait == trait;
 
-			var parts = trait.Split(',');
-			for (int i = 0; i < parts.Length; ++i)
+			for (int i = 0; i < traitOptions.Length; ++i)
 			{
-				if (crewTrait == parts[i].Trim()) return true;
+				if (crewTrait == traitOptions[i]) return true;
 			}
 			return false;
 		}
@@ -82,6 +95,7 @@ namespace KERBALISM
 
 				var tokens = Lib.Tokenize(value, separator);
 				trait = tokens.Count > 0 ? tokens[0] : string.Empty;
+				ParseTraitOptions();
 				level = tokens.Count > 1 ? Lib.Parse.ToUInt(tokens[1]) : 0;
 				enabled = true;
 				crewOnly = false;

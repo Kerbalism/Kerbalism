@@ -66,6 +66,7 @@ namespace KERBALISM
 		public ModuleAnimationGroup AnimationGroup { get; private set; }
 
 		private CrewSpecs operator_cs;
+		private string operatorWarning;
 		private CrewSpecs reset_cs;
 		private CrewSpecs prepare_cs;
 
@@ -141,6 +142,7 @@ namespace KERBALISM
 			ResourceDefs = ParseResources(resources);
 			Requirements = new ExperimentRequirements(requires);
 			operator_cs = string.IsNullOrEmpty(crew_operate) ? null : new CrewSpecs(crew_operate);
+			operatorWarning = operator_cs?.enabled == true ? operator_cs.Warning() : null;
 		}
 
 		public override void OnLoad(ConfigNode node)
@@ -553,7 +555,7 @@ namespace KERBALISM
 				}
 				else if (prefab.operator_cs && !prefab.operator_cs.Check(v))
 				{
-					mainIssue = prefab.operator_cs.Warning();
+					mainIssue = prefab.operatorWarning;
 					return 0.0;
 				}
 			}
