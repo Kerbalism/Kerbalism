@@ -10,7 +10,14 @@ namespace KERBALISM
 	{
 		private bool suspended;
 
-		internal bool HasExpired(double now) => storm_time + storm_duration <= now;
+		private bool HasExpired(double now) => storm_time + storm_duration <= now;
+
+		/// <summary>Return the storm phase at the given UT without advancing the stored state.</summary>
+		internal uint StateAt(double now)
+		{
+			if (HasExpired(now)) return 0;
+			return storm_time <= now ? 2u : 1u;
+		}
 
 		// An irrelevant source can expire, but must never turn an inbound storm into a hit.
 		internal void Suspend(double now)
@@ -32,7 +39,10 @@ namespace KERBALISM
 				suspended = false;
 		}
 
-		// Environment queries run before the next storm update and must not consume notifications.
+		// A suspended storm may have arrived before the first environment query back in range.
+		// Leave the stored transition for Update to process its notifications.
+		internal uint EffectiveState => suspended ? StateAt(Planetarium.GetUniversalTime()) : storm_state;
+
 		internal bool ExpiredWhileSuspended => suspended && HasExpired(Planetarium.GetUniversalTime());
 
 		public void Reset()
