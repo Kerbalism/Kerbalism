@@ -10,10 +10,16 @@ namespace KERBALISM
 	{
 		public void Reset()
 		{
+			EndStorm();
+			msg_storm = 0;
+		}
+
+		/// <summary>Clear the storm but keep the previous state until Update checks for an end notification.</summary>
+		internal void EndStorm()
+		{
 			storm_time = 0.0;
 			storm_duration = 0.0;
 			storm_state = 0;
-			msg_storm = 0;
 			displayed_duration = 0;
 			display_warning = true;
 		}

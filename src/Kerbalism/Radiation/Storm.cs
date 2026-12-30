@@ -27,7 +27,9 @@ namespace KERBALISM
 
 			var now = Planetarium.GetUniversalTime();
 
-			if (bd.storm_generation < now)
+			// A large time step can cross both the end and the next generation time.
+			// Let the active storm end before reusing its slot on the next update.
+			if (bd.storm_generation < now && bd.storm_state != 2)
 			{
 				var avgDuration = PreferencesRadiation.Instance.AvgStormDuration;
 
@@ -74,17 +76,16 @@ namespace KERBALISM
 
 		static void AdvanceStormState(StormData bd, double now)
 		{
-			if (bd.storm_time + bd.storm_duration < now)
+			if (bd.storm_time + bd.storm_duration <= now)
 			{
-				// storm is over
-				bd.Reset();
+				bd.EndStorm();
 			}
-			else if (bd.storm_time < now && bd.storm_time + bd.storm_duration > now)
+			else if (bd.storm_time <= now)
 			{
 				// storm in progress
 				bd.storm_state = 2;
 			}
-			else if (bd.storm_time > now)
+			else
 			{
 				// storm incoming
 				bd.storm_state = 1;
@@ -166,6 +167,9 @@ namespace KERBALISM
 						if (relevantKeys.Contains(kv.Key))
 							continue;
 						AdvanceStormState(kv.Value, now);
+						// Don't replay an old end notification if this star becomes relevant again.
+						if (kv.Value.storm_state == 0)
+							kv.Value.msg_storm = 0;
 					}
 				}
 			}
@@ -218,7 +222,10 @@ namespace KERBALISM
 					if (bd.msg_storm == 2)
 					{
 						Message.Post(Severity.relax, Local.Storm_msg4.Format("<b>" + vesselLabel + "</b>"));
-						v.KerbalismData().msg_signal = false; // avoid mass 'signal is back' messages after the storm
+						// Suppress a simultaneous recovery without reporting another loss if still offline.
+						VesselData vd = v.KerbalismData();
+						if (vd.Connection.linked)
+							vd.msg_signal = false;
 					}
 					break;
 
