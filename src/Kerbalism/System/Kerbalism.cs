@@ -119,6 +119,8 @@ namespace KERBALISM
 
 		public override void OnLoad(ConfigNode node)
 		{
+			PreferencesScience.ApplyDataUnits(HighLogic.CurrentGame?.Parameters);
+
 			// everything in there will be called only one time : the first time a game is loaded from the main menu
 			if (!IsCoreGameInitDone)
 			{
@@ -812,6 +814,7 @@ namespace KERBALISM
 
 		public static void PartPrefabsTweaks()
 		{
+			List<AvailablePart> partsWithDataUnits = new List<AvailablePart>();
 			List<string> partSequence = new List<string>();
 
 			partSequence.Add("kerbalism-container-inline-prosemian-full-0625");
@@ -890,6 +893,7 @@ namespace KERBALISM
 				// - We can't check interdependent modules when OnLoad() is called, since the other modules may not be loaded yet
 				// - The science DB needs the system/bodies to be instantiated, which is done after the part compilation
 				bool partNeedsInfoRecompile = false;
+				bool showsDataUnits = false;
 
 				foreach (PartModule module in ap.partPrefab.Modules)
 				{
@@ -911,23 +915,68 @@ namespace KERBALISM
 					else if (module is Experiment || module is KerbalismScansat)
 					{
 						partNeedsInfoRecompile = true;
+						showsDataUnits = true;
+					}
+					else if (module is HardDrive || module is Laboratory || module is KerbalismSentinel
+						|| module is AntennaDataTransmitterRemoteTech || (Features.Science && module is ModuleDataTransmitter))
+					{
+						showsDataUnits = true;
 					}
 				}
 
 				// for some reason this crashes on the EVA kerbals parts
-				if (partNeedsInfoRecompile && !ap.name.StartsWith("kerbalEVA"))
-				{
-					ap.moduleInfos.Clear();
-					ap.resourceInfos.Clear();
-					try
-					{
-						Lib.ReflectionCall(PartLoader.Instance, "CompilePartInfo", new Type[] { typeof(AvailablePart), typeof(Part) }, new object[] { ap, ap.partPrefab });
-					}
-					catch (Exception ex)
-					{
-						Lib.Log("Could not patch the moduleInfo for part " + ap.name + " - " + ex.Message + "\n" + ex.StackTrace);
-					}
-				}
+				if (ap.name.StartsWith("kerbalEVA")) continue;
+
+				if (showsDataUnits) partsWithDataUnits.Add(ap);
+				if (partNeedsInfoRecompile || (showsDataUnits && PreferencesScience.DisplayDataInBits))
+					RecompilePartInfo(ap);
+			}
+
+			PreferencesScience.DataUnitsChanged += () =>
+			{
+				foreach (AvailablePart part in partsWithDataUnits)
+					RecompilePartInfo(part);
+			};
+		}
+
+		/// <summary>Rebuild the cached editor tooltip for a part from its prefab.</summary>
+		private static void RecompilePartInfo(AvailablePart ap)
+		{
+			Part prefab = ap.partPrefab;
+			if (prefab == null) return;
+
+			var variant = ap.variant;
+			var variants = prefab.variants;
+			float mass = prefab.mass;
+			float seatMassReduction = prefab.partSeatMassReduction;
+			var moduleInfos = ap.moduleInfos.ToArray();
+			var resourceInfos = ap.resourceInfos.ToArray();
+			string moduleInfo = ap.moduleInfo;
+			string resourceInfo = ap.resourceInfo;
+			try
+			{
+				ap.moduleInfos.Clear();
+				ap.resourceInfos.Clear();
+				Lib.ReflectionCall(PartLoader.Instance, "CompilePartInfo", new Type[] { typeof(AvailablePart), typeof(Part) }, new object[] { ap, prefab });
+			}
+			catch (Exception ex)
+			{
+				// Discard partial results and keep the original lists for existing UI references.
+				ap.moduleInfos.Clear();
+				ap.moduleInfos.AddRange(moduleInfos);
+				ap.resourceInfos.Clear();
+				ap.resourceInfos.AddRange(resourceInfos);
+				ap.moduleInfo = moduleInfo;
+				ap.resourceInfo = resourceInfo;
+				PreferencesScience.DataUnitRefreshFailed(ap.name, ex);
+			}
+			finally
+			{
+				// KSP also resets the selected variant and subtracts crew seat mass on every compile.
+				ap.variant = variant;
+				prefab.variants = variants;
+				prefab.mass = mass;
+				prefab.partSeatMassReduction = seatMassReduction;
 			}
 		}
 

@@ -58,7 +58,7 @@ namespace KERBALISM
 				if (dataCapacity > 0.0 && maxDataCapacityFactor > 0)
 				{
 					Fields["dataCapacityUI"].guiActiveEditor = true;
-					var o =(UI_ChooseOption)Fields["dataCapacityUI"].uiControlEditor;
+					var control = (UI_ChooseOption)Fields[nameof(dataCapacityUI)].uiControlEditor;
 
 					dataCapacities = GetDataCapacitySizes();
 					int currentCapacityIndex = dataCapacities.FindIndex(p => p.Value == effectiveDataCapacity);
@@ -72,10 +72,7 @@ namespace KERBALISM
 						dataCapacityUI = dataCapacities[0].Key;
 					}
 
-					string[] dataOptions = new string[dataCapacities.Count];
-					for(int i = 0; i < dataCapacities.Count; i++)
-						dataOptions[i] = Lib.HumanReadableDataSize(dataCapacities[i].Value);
-					o.options = dataOptions;
+					control.options = dataCapacities.Select(capacity => capacity.Key).ToArray();
 				}
 
 				if (effectiveSampleCapacity == -1)
@@ -130,14 +127,38 @@ namespace KERBALISM
 
 			Actions["TransferDataAction"].active = !IsPrivate();
 
-			UpdateCapacity();
+			PreferencesScience.DataUnitsChanged += OnDataUnitsChanged;
+			OnDataUnitsChanged();
+		}
+
+		private void OnDestroy()
+		{
+			PreferencesScience.DataUnitsChanged -= OnDataUnitsChanged;
+		}
+
+		private void OnDataUnitsChanged()
+		{
+			if (dataCapacities != null)
+			{
+				var control = (UI_ChooseOption)Fields[nameof(dataCapacityUI)].uiControlEditor;
+				control.display = PreferencesScience.DisplayDataInBits
+					? dataCapacities.Select(capacity => Lib.HumanReadableDataSize(capacity.Value)).ToArray()
+					: control.options;
+				var window = part.GetVisiblePAW();
+				if (window != null) window.displayDirty = true;
+			}
+			UpdateCapacity(true);
 		}
 
 		protected List<KeyValuePair<string, double>> GetDataCapacitySizes()
 		{
 			List<KeyValuePair<string, double>> result = new List<KeyValuePair<string, double>>();
-			for(var i = 1; i <= maxDataCapacityFactor; i++)
-				result.Add(new KeyValuePair<string, double>(Lib.HumanReadableDataSize(dataCapacity * i), dataCapacity * i));
+			for (int i = 1; i <= maxDataCapacityFactor; i++)
+			{
+				double capacity = dataCapacity * i;
+				// Symmetry counterparts share option values, even when placed under different display settings.
+				result.Add(new KeyValuePair<string, double>(Lib.HumanReadableDataSize(capacity, inBits: false), capacity));
+			}
 			return result;
 		}
 
@@ -224,7 +245,7 @@ namespace KERBALISM
 			return drive.is_private;
 		}
 
-		private void UpdateCapacity()
+		private void UpdateCapacity(bool force = false)
 		{
 			if (drive == null)
 				return;
@@ -249,7 +270,7 @@ namespace KERBALISM
 				availableSlots = Lib.SampleSizeToSlots(drive.SampleCapacityAvailable());
 			}
 
-			if (availableDataCapacity != lastAvailableDataCapacity
+			if (force || availableDataCapacity != lastAvailableDataCapacity
 				|| availableSlots != lastAvailableSlots
 				|| totalSampleMass != lastTotalSampleMass)
 			{

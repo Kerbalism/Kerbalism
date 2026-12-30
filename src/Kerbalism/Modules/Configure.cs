@@ -965,8 +965,8 @@ namespace KERBALISM
 			// being added to the Configure window. Therefore we are forced to generate the details
 			// at first use every time the module is loaded, instead of generating them only once.
 
-			// already generated
-			if (details != null) return;
+			if (details != null && detailsInBits == PreferencesScience.DisplayDataInBits) return;
+			detailsInBits = PreferencesScience.DisplayDataInBits;
 
 			// generate module details
 			details = new List<Detail>();
@@ -1087,6 +1087,7 @@ namespace KERBALISM
 		public List<ConfigureModule> modules;
 		public List<ConfigureResource> resources;
 		public List<Detail> details;
+		private bool detailsInBits;
 	}
 
 
