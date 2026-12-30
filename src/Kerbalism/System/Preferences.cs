@@ -105,8 +105,11 @@ namespace KERBALISM
 		[GameParameters.CustomFloatParameterUI("#KERBALISM_AntennaSpeed", asPercentage = true, minValue = 0.01f, maxValue = 2f, displayFormat = "F2", toolTip = "#KERBALISM_AntennaSpeed_desc")]//Antenna Speed--Antenna Bandwidth factor
 		public float transmitFactor = 1.0f;
 
-		[GameParameters.CustomFloatParameterUI("#KERBALISM_Alwaysallowsampletransfers", toolTip = "#KERBALISM_Alwaysallowsampletransfers_desc")]//Allow sample transfers in uncrewed vessels---When off, sample transfer is only available in crewed vessels
+		[GameParameters.CustomParameterUI("#KERBALISM_Alwaysallowsampletransfers", toolTip = "#KERBALISM_Alwaysallowsampletransfers_desc")]//Allow sample transfers in uncrewed vessels---When off, sample transfer is only available in crewed vessels
 		public bool sampleTransfer = true;
+
+		[GameParameters.CustomParameterUI("#KERBALISM_Alwaysallowfileviewing", toolTip = "#KERBALISM_Alwaysallowfileviewing_desc")]//Allow file viewing in disconnected uncrewed vessels---When off, file viewing is only available in connected probes or crewed vessels
+		public bool viewFiles = true;
 
 		public override GameParameters.GameMode GameMode { get { return GameParameters.GameMode.ANY; } }
 
@@ -118,18 +121,22 @@ namespace KERBALISM
 			{
 				case GameParameters.Preset.Easy:
 					sampleTransfer = true;
+					viewFiles = true;
 					transmitFactor = 2f;
 					break;
 				case GameParameters.Preset.Normal:
 					sampleTransfer = true;
+					viewFiles = true;
 					transmitFactor = 1.5f;
 					break;
 				case GameParameters.Preset.Moderate:
 					sampleTransfer = true;
+					viewFiles = true;
 					transmitFactor = 1.2f;
 					break;
 				case GameParameters.Preset.Hard:
 					sampleTransfer = false;
+					viewFiles = false;
 					transmitFactor = 1.0f;
 					break;
 				default:

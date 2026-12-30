@@ -33,8 +33,13 @@ namespace KERBALISM
 			p.Width(Styles.ScaleWidthFloat(465.0f));
 			p.paneltype = Panel.PanelType.data;
 
- 			// time-out simulation
-			if (!Lib.IsControlUnit(v) && p.Timeout(vd)) return;
+			// time-out simulation
+			bool timeOutOverride = false;
+			if (!Lib.IsControlUnit(v) && p.Timeout(vd))
+			{
+				if (PreferencesScience.Instance.viewFiles) timeOutOverride = true;
+				else return;
+			}
 
 			List<ObjectPair<uint, Drive>> drives = new List<ObjectPair<uint, Drive>>();
 
@@ -74,7 +79,7 @@ namespace KERBALISM
 				foreach (var sample in drive.samples.Values) totalMass += sample.mass;
 			}
 
-			if(filesCount > 0 || totalDataCapacity > 0)
+			if (filesCount > 0 || totalDataCapacity > 0)
 			{
 				var title = Local.FILEMANAGER_DataCapacity + " " + Lib.HumanReadableDataSize(usedDataCapacity);//"DATA " 
 				if (!unlimitedData && totalDataCapacity > 0) title += Local.FILEMANAGER_DataAvailable.Format(Lib.HumanReadablePerc((totalDataCapacity - usedDataCapacity) / totalDataCapacity));//" available"
@@ -84,14 +89,14 @@ namespace KERBALISM
 				{
 					foreach (File file in drive.Value.files.Values)
 					{
-						Render_file(p, drive.Key, file, drive.Value, short_strings && Lib.IsFlight(), v);
+						Render_file(p, drive.Key, file, drive.Value, short_strings && Lib.IsFlight(), v, timeOutOverride);
 					}
 				}
 
 				if(filesCount == 0) p.AddContent("<i>"+Local.FILEMANAGER_nofiles +"</i>", string.Empty);//no files
 			}
 
-			if(samplesCount > 0 || totalSlots > 0)
+			if (samplesCount > 0 || totalSlots > 0)
 			{
 				var title = Local.FILEMANAGER_SAMPLESMass.Format(Lib.HumanReadableMass(totalMass)) + " " + Lib.HumanReadableSampleSize(usedSlots);//"SAMPLES " + 
 				if (totalSlots > 0 && !unlimitedSamples) title += ", " + Lib.HumanReadableSampleSize(totalSlots) + " "+ Local.FILEMANAGER_SAMPLESAvailable;//available
@@ -108,7 +113,7 @@ namespace KERBALISM
 						double analysisEta = hasAnalysisEta && ReferenceEquals(sample, activeAnalysisSample)
 							? activeAnalysisEta
 							: double.NaN;
-						Render_sample(p, drive.Key, sample, drive.Value, short_strings && Lib.IsFlight(), analysisEta);
+						Render_sample(p, drive.Key, sample, drive.Value, short_strings && Lib.IsFlight(), analysisEta, timeOutOverride);
 					}
 				}
 
@@ -116,7 +121,7 @@ namespace KERBALISM
 			}
 		}
 
-		static void Render_file(Panel p, uint partId, File file, Drive drive, bool short_strings, Vessel v)
+		static void Render_file(Panel p, uint partId, File file, Drive drive, bool short_strings, Vessel v, bool timeOutOverride)
 		{
 			// render experiment name
 			string exp_label = Lib.BuildString
@@ -164,18 +169,21 @@ namespace KERBALISM
 			p.AddContent(exp_label, size, exp_tooltip, (Action)null, () => Highlighter.Set(partId, Color.cyan));
 
 			bool send = drive.GetFileSend(file.subjectData.Id);
-			p.AddRightIcon(send ? Textures.send_cyan : Textures.send_black, Local.FILEMANAGER_send, () => { drive.Send(file.subjectData.Id, !send); });//"Flag the file for transmission to <b>DSN</b>"
+			p.AddRightIcon(send ? Textures.send_cyan : Textures.send_black, Local.FILEMANAGER_send, () => { if (CanPerformAction(timeOutOverride)) drive.Send(file.subjectData.Id, !send); });//"Flag the file for transmission to <b>DSN</b>"
 			p.AddRightIcon(Textures.toggle_red, Local.FILEMANAGER_Delete, () =>//"Delete the file"
 				{
-					Lib.Popup(Local.FILEMANAGER_Warning_title,//"Warning!"
+					if (CanPerformAction(timeOutOverride))
+					{
+						Lib.Popup(Local.FILEMANAGER_Warning_title,//"Warning!"
 						Local.FILEMANAGER_DeleteConfirm.Format(file.subjectData.FullTitle),//Lib.BuildString(, "?"),//"Do you really want to delete <<1>>", 
-				        new DialogGUIButton(Local.FILEMANAGER_DeleteConfirm_button1, () => drive.Delete_file(file.subjectData)),//"Delete it"
+						new DialogGUIButton(Local.FILEMANAGER_DeleteConfirm_button1, () => drive.Delete_file(file.subjectData)),//"Delete it"
 						new DialogGUIButton(Local.FILEMANAGER_DeleteConfirm_button2, () => { }));//"Keep it"
+					}
 				}
 			);
 		}
 
-		static void Render_sample(Panel p, uint partId, Sample sample, Drive drive, bool short_strings, double analysis_eta)
+		static void Render_sample(Panel p, uint partId, Sample sample, Drive drive, bool short_strings, double analysis_eta, bool timeOutOverride)
 		{
 			// render experiment name
 			string exp_label = Lib.BuildString
@@ -212,15 +220,28 @@ namespace KERBALISM
 			if (!string.IsNullOrEmpty(analysis_eta_txt))
 				analysis_icon_tooltip = Lib.BuildString(analysis_icon_tooltip, "\n", Local.FILEMANAGER_AnalysisETA.Format(analysis_eta_txt));
 
-			p.AddRightIcon(sample.analyze ? Textures.lab_cyan : Textures.lab_black, analysis_icon_tooltip, () => { sample.analyze = !sample.analyze; });//"Flag the file for analysis in a <b>laboratory</b>"
+			p.AddRightIcon(sample.analyze ? Textures.lab_cyan : Textures.lab_black, analysis_icon_tooltip, () => { if (CanPerformAction(timeOutOverride)) sample.analyze = !sample.analyze; });//"Flag the file for analysis in a <b>laboratory</b>"
 			p.AddRightIcon(Textures.toggle_red, Local.FILEMANAGER_Dumpsample, () =>//"Dump the sample"
 				{
-					Lib.Popup(Local.FILEMANAGER_Warning_title,//"Warning!"
+					if (CanPerformAction(timeOutOverride))
+					{
+						Lib.Popup(Local.FILEMANAGER_Warning_title,//"Warning!"
 						Local.FILEMANAGER_DumpConfirm.Format(sample.subjectData.FullTitle),//"Do you really want to dump <<1>>?", 
 						new DialogGUIButton(Local.FILEMANAGER_DumpConfirm_button1, () => drive.Delete_sample(sample.subjectData)),//"Dump it"
-							  new DialogGUIButton(Local.FILEMANAGER_DumpConfirm_button2, () => { }));//"Keep it"
+						new DialogGUIButton(Local.FILEMANAGER_DumpConfirm_button2, () => { }));//"Keep it"
+					}
 				}
 			);
+		}
+
+		static bool CanPerformAction(bool timeOutOverride)
+		{
+			if (timeOutOverride)
+			{
+				ScreenMessages.PostScreenMessage(Local.FILEMANAGER_Onlyfileviewingallowed, 3f, ScreenMessageStyle.UPPER_CENTER);
+				return false;
+			}
+			return true;
 		}
 	}
 

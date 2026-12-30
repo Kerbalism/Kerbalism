@@ -598,6 +598,7 @@ namespace KERBALISM
 		public static string FILEMANAGER_Dumpsample = GetLoc("FILEMANAGER_Dumpsample"); // "Dump the sample"																
 		public static string FILEMANAGER_DumpConfirm_button1 = GetLoc("FILEMANAGER_DumpConfirm_button1"); // "Dump it"
 		public static string FILEMANAGER_DumpConfirm_button2 = GetLoc("FILEMANAGER_DumpConfirm_button2"); // "Keep it"
+		public static string FILEMANAGER_Onlyfileviewingallowed = GetLoc("FILEMANAGER_Onlyfileviewingallowed"); // "This option is not available in disconnected uncrewed vessels"
 
 		////////////////////////////////////////////////////////////////////
 		// Messages
@@ -1221,6 +1222,8 @@ namespace KERBALISM
 		public static string AntennaSpeed_desc = GetLoc("AntennaSpeed_desc"); // "Antenna Bandwidth factor"
 		public static string Alwaysallowsampletransfers = GetLoc("Alwaysallowsampletransfers"); // "Allow sample transfers in uncrewed vessels"
 		public static string Alwaysallowsampletransfers_desc = GetLoc("Alwaysallowsampletransfers_desc"); // "When off, sample transfer is only available in crewed vessels"
+		public static string Alwaysallowfileviewing = GetLoc("Alwaysallowfileviewing"); // "Allow file viewing in disconnected uncrewed vessels"
+		public static string Alwaysallowfileviewing_desc = GetLoc("Alwaysallowfileviewing_desc"); // "When off, file viewing is only available in connected probes or crewed vessels"
 
 		//
 		public static string Preferences_Notifications = GetLoc("Preferences_Notifications"); // "Notifications"
