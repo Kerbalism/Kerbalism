@@ -434,6 +434,15 @@ namespace KERBALISM
 			ResourceCache.Consume(v, resource_name, quantity, ResourceBroker.GetOrCreate(title));
 		}
 
+		/// <summary>
+		/// Consume from a single tank of an unloaded vessel, instead of from all tanks that hold the resource.
+		/// The amount is removed right away and is limited to what the tank holds. Tanks with disabled flow are also consumed from.
+		/// </summary>
+		public static void ConsumeResourceFromPart(Vessel v, ProtoPartResourceSnapshot tank, double quantity, string title)
+		{
+			ResourceCache.GetResource(v, tank.resourceName).ConsumeFromPart(tank, quantity, ResourceBroker.GetOrCreate(title));
+		}
+
 		public static void ProduceResource(Vessel v, string resource_name, double quantity, string title)
 		{
 			ResourceCache.Produce(v, resource_name, quantity, ResourceBroker.GetOrCreate(title));
